@@ -24,7 +24,7 @@ def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
     return (x, y)
 
 
-pos = [4, 0]
+x, y = 4, 0
 
 current_piece = pieces[0]
 
@@ -36,8 +36,8 @@ def display():
         print("\x1bc")
         display_board = [line.copy() for line in board]
         start_x, start_y = (
-            pos[0] - get_central_piece(current_piece)[0],
-            pos[1] - get_central_piece(current_piece)[1],
+            x - get_central_piece(current_piece)[0],
+            y - get_central_piece(current_piece)[1],
         )
         for y_offset, row in enumerate(current_piece):
             for x_offset, char in enumerate(row):
@@ -49,10 +49,10 @@ def display():
         time.sleep(0.2)
 
 
-def can_move_down():
+def can_move_down() -> bool:
     start_x, start_y = (
-        pos[0] - get_central_piece(current_piece)[0],
-        pos[1] - get_central_piece(current_piece)[1],
+        x - get_central_piece(current_piece)[0],
+        y - get_central_piece(current_piece)[1],
     )
     for offset_y, row in enumerate(current_piece):
         for offset_x, char in enumerate(row):
@@ -68,11 +68,11 @@ def can_move_down():
 
 
 def move_down():
-    global current_piece, current_char, pos
+    global current_piece, current_char, x, y
     if not can_move_down():
         start_x, start_y = (
-            pos[0] - get_central_piece(current_piece)[0],
-            pos[1] - get_central_piece(current_piece)[1]
+            x - get_central_piece(current_piece)[0],
+            y - get_central_piece(current_piece)[1]
         )
         for y_offset, row in enumerate(current_piece):
             for x_offset, char in enumerate(row):
@@ -81,27 +81,41 @@ def move_down():
 
         current_piece = random.choice(pieces)
         current_char = random.choice("❈❉❊✲✼✱✽❋❃") + " "
-        pos = [4, 0]
+        x, y = 4, 0
     else:
-        pos[1] += 1
+        y += 1
 
+
+def can_move_side(side: int) -> bool:
+    start_x, start_y = (
+        x - get_central_piece(current_piece)[0],
+        y - get_central_piece(current_piece)[1]
+    )
+    for offset_y, row in enumerate(current_piece):
+        for offset_x, char in enumerate(row):
+            if char != 0:
+                if 0 <= start_x + offset_x + side < len(board[0]) and board[start_y + offset_y][start_x + offset_x + side] != "  ":
+                    return False
+                if start_x + offset_x + side < 0 or start_x + offset_x + side >= len(board[0]):
+                    return False
+    return True
+                
+
+def move_side(side: int):
+    global x
+    if can_move_side(side):
+        x += side
 
 def input_loop():
+    global x
     while True:
         key = getkey()
         match key:
             case keys.LEFT:
-                if pos[0] > get_central_piece(current_piece)[0]:
-                    pos[0] -= 1
+                move_side(-1)
 
             case keys.RIGHT:
-                if (
-                    pos[0]
-                    < len(board[0])
-                    + get_central_piece(current_piece)[0]
-                    - len(current_piece[0])
-                ):
-                    pos[0] += 1
+                move_side(1)
 
             case keys.DOWN:
                 move_down()
