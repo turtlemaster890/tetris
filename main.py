@@ -45,6 +45,8 @@ redraw_event = Event()
 playing_event = Event()
 playing_event.set()
 
+leniency_frame = True
+
 
 def display(redraw_event: Event):
     while True:
@@ -62,12 +64,10 @@ def display(redraw_event: Event):
                 if char != 0 and start_y + y_offset >= 0:
                     display_board[start_y + y_offset][start_x + x_offset] = current_char
 
-        score_text = f"SCORE: {points:5d}"
-        box_text = [
-            score_text
-        ] + [" " * 12] * 3
+        # score_text = f"SCORE: {points:5d}"
+        box_text = ["SCORE:      ", f"{points:5d}".ljust(12)] + [" " * 12] * 4
 
-        show_game(display_board, box_text)
+        show_game(display_board, bottom=box_text)
         # time.sleep(0.2)
         redraw_event.wait()
         redraw_event.clear()
@@ -150,30 +150,37 @@ def clean_rows():
 
 
 def move_down():
-    global current_piece, current_char, x, y, points
+    global current_piece, current_char, x, y, points, leniency_frame
     # if not can_move_down():
     if not can_place_piece(x, y + 1):
-        start_x, start_y = (
-            x - get_central_piece(current_piece)[0],
-            y - get_central_piece(current_piece)[1],
-        )
-        for y_offset, row in enumerate(current_piece):
-            for x_offset, char in enumerate(row):
-                if char != 0:
-                    board[start_y + y_offset][start_x + x_offset] = current_char
+        if leniency_frame:
+            leniency_frame = False
+        else:
+            leniency_frame = True
+            start_x, start_y = (
+                x - get_central_piece(current_piece)[0],
+                y - get_central_piece(current_piece)[1],
+            )
+            for y_offset, row in enumerate(current_piece):
+                for x_offset, char in enumerate(row):
+                    if char != 0:
+                        board[start_y + y_offset][start_x + x_offset] = current_char
 
-        points += 100
+            points += 100
 
-        redraw_event.set()
+            redraw_event.set()
 
-        current_piece = random.choice(pieces)
-        current_char = (
-            f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
-        )
-        x, y = 4, 0
+            current_piece = random.choice(pieces)
+            current_char = (
+                f"\x1b[0;9{random.randint(0, 7)}m"
+                + random.choice("❈❉❊✲✼✱✽❋❃")
+                + " \x1b[0m"
+            )
+            x, y = 4, 0
 
-        clean_rows()
+            clean_rows()
     else:
+        leniency_frame = True
         y += 1
     redraw_event.set()
 
@@ -213,17 +220,23 @@ def rotate():
         for j, char in enumerate(row):
             new_piece[j][-1 - i] = char
 
+    current_rotation += 1
+    current_rotation %= 4
+
     if can_place_piece(x, y, new_piece):
-        current_rotation += 1
-        current_rotation %= 4
         current_piece = new_piece
         redraw_event.set()
+    else:
+        current_rotation -= 1
+        current_rotation %= 4
 
 
 def input_loop():
-    global points
+    global points, leniency_frame
     while True:
         key = getkey()
+        if not playing_event.is_set():
+            continue
         match key:
             case keys.LEFT:
                 move_side(-1)
@@ -232,6 +245,7 @@ def input_loop():
                 move_side(1)
 
             case keys.DOWN:
+                leniency_frame = False
                 move_down()
 
             case keys.UP:
@@ -241,6 +255,7 @@ def input_loop():
                 while can_place_piece(x, y + 1):
                     move_down()
                 points += 100
+                leniency_frame = False
                 move_down()
         while getkey(blocking=False):
             pass
