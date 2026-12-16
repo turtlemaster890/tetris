@@ -40,11 +40,15 @@ current_char = "❈ "
 
 redraw_event = Event()
 
+playing_event = Event()
+playing_event.set()
+
 
 def display(redraw_event: Event):
     while True:
         print("\x1bc")
-        print(current_rotation, x, y)
+        # print(current_rotation, x, y)
+        # print(playing_event.is_set())
         display_board = [line.copy() for line in board]
         start_x, start_y = (
             x - get_central_piece(current_piece)[0],
@@ -109,6 +113,7 @@ def clean_rows():
     global board
     row = len(board)
     cleared_rows: list[int] = []
+    playing_event.clear()
     while True:
         row -= 1
         if row < 0:
@@ -133,6 +138,7 @@ def clean_rows():
     board = [row for i, row in enumerate(board) if i not in cleared_rows]
     for _ in range(len(cleared_rows)):
         board.insert(0, ["  "] * len(board[0]))
+    playing_event.set()
 
 
 def move_down():
@@ -151,7 +157,9 @@ def move_down():
         redraw_event.set()
 
         current_piece = random.choice(pieces)
-        current_char = f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+        current_char = (
+            f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+        )
         x, y = 4, 0
 
         clean_rows()
@@ -221,7 +229,16 @@ def input_loop():
             pass
 
 
+def grav_loop():
+    while True:
+        move_down()
+        time.sleep(0.35)
+        playing_event.wait()
+
+
 display_thread = Thread(target=display, daemon=True, args=[redraw_event])
 display_thread.start()
+grav_thread = Thread(target=grav_loop, daemon=True)
+grav_thread.start()
 input_thread = Thread(target=input_loop, daemon=True)
 input_thread.run()
