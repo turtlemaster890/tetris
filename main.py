@@ -36,9 +36,14 @@ current_rotation = 0
 
 points = 0
 
-current_piece = pieces[0]
+current_piece = random.choice(pieces)
 
-current_char = "❈ "
+current_char = (
+    f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+)
+
+next_piece = random.choice(pieces)
+next_char = f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
 
 redraw_event = Event()
 
@@ -67,7 +72,21 @@ def display(redraw_event: Event):
         # score_text = f"SCORE: {points:5d}"
         box_text = ["SCORE:      ", f"{points:5d}".ljust(12)] + [" " * 12] * 4
 
-        show_game(display_board, bottom=box_text)
+        next_piece_text: list[str] = []
+        x_offset = get_central_piece(next_piece)[0]
+        for row in next_piece:
+            next_piece_text.append(
+                "".join(
+                    next_char if c != 0 else "  "
+                    for c in [0] * math.ceil((6 - len(row)) / 2)
+                    + row
+                    + [0] * ((6 - len(row)) // 2)
+                )
+            )
+        for _ in range(5 - len(next_piece_text)):
+            next_piece_text.append(" " * 12)
+
+        show_game(display_board, top=next_piece_text, bottom=box_text)
         # time.sleep(0.2)
         redraw_event.wait()
         redraw_event.clear()
@@ -150,12 +169,24 @@ def clean_rows():
 
 
 def move_down():
-    global current_piece, current_char, x, y, points, leniency_frame
+    global \
+        current_piece, \
+        current_char, \
+        x, \
+        y, \
+        points, \
+        leniency_frame, \
+        next_piece, \
+        next_char, \
+        current_rotation
     # if not can_move_down():
     if not can_place_piece(x, y + 1):
         if leniency_frame:
             leniency_frame = False
         else:
+            if not can_place_piece(x, y):
+                print("You lose!")
+                raise SystemExit
             leniency_frame = True
             start_x, start_y = (
                 x - get_central_piece(current_piece)[0],
@@ -170,13 +201,22 @@ def move_down():
 
             redraw_event.set()
 
-            current_piece = random.choice(pieces)
-            current_char = (
+            # current_piece = random.choice(pieces)
+            # current_char = (
+            #     f"\x1b[0;9{random.randint(0, 7)}m"
+            #     + random.choice("❈❉❊✲✼✱✽❋❃")
+            #     + " \x1b[0m"
+            # )
+            current_piece = next_piece
+            next_piece = random.choice(pieces)
+            current_char = next_char
+            next_char = (
                 f"\x1b[0;9{random.randint(0, 7)}m"
                 + random.choice("❈❉❊✲✼✱✽❋❃")
                 + " \x1b[0m"
             )
             x, y = 4, 0
+            current_rotation = 0
 
             clean_rows()
     else:
