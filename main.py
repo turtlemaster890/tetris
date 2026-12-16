@@ -14,8 +14,23 @@ pieces = [
     [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
     [[0, 1, 0], [1, 1, 1], [0, 0, 0]],
     [[1, 1, 0], [0, 1, 1], [0, 0, 0]],
-    [[0, 1, 1], [1, 1, 0], [0, 0, 0]]
+    [[0, 1, 1], [1, 1, 0], [0, 0, 0]],
 ]
+
+kicks: dict[int, dict[int, list[tuple[int, int]]]] = {
+    3: {
+        1: [(0, 0), (-1, 0), (-1, -1), (0, +2), (-1, +2)],
+        2: [(0, 0), (+1, 0), (+1, +1), (0, -2), (+1, -2)],
+        3: [(0, 0), (+1, 0), (+1, -1), (0, +2), (+1, +2)],
+        0: [(0, 0), (-1, 0), (-1, +1), (0, -2), (-1, -2)],
+    },
+    4: {
+        1: [(0, 0), (-2, 0), (+1, 0), (-2, +1), (+1, -2)],
+        2: [(0, 0), (-1, 0), (+2, 0), (-1, -2), (+2, +1)],
+        3: [(0, 0), (+2, 0), (-1, 0), (+2, -1), (-1, +2)],
+        0: [(0, 0), (+1, 0), (-2, 0), (+1, +2), (-2, -1)],
+    },
+}
 
 board = [["  "] * 10 for _ in range(12)]
 
@@ -82,7 +97,12 @@ def display(redraw_event: Event):
             )
             for y_offset, row in enumerate(current_piece):
                 for x_offset, char in enumerate(row):
-                    if char != 0 and start_y + y_offset >= 0 and display_board[start_y + y_offset][start_x + x_offset] == "  ":
+                    if (
+                        char != 0
+                        and start_y + y_offset >= 0
+                        and display_board[start_y + y_offset][start_x + x_offset]
+                        == "  "
+                    ):
                         display_board[start_y + y_offset][start_x + x_offset] = (
                             "\x1b[2m" + current_char
                         )
@@ -279,7 +299,7 @@ def move_side(side: int):
 
 
 def rotate():
-    global current_rotation, current_piece
+    global current_rotation, current_piece, x, y
     new_piece = [[0] * len(current_piece) for _ in range(len(current_piece[0]))]
     for i, row in enumerate(current_piece):
         for j, char in enumerate(row):
@@ -288,9 +308,17 @@ def rotate():
     current_rotation += 1
     current_rotation %= 4
 
-    if can_place_piece(x, y, new_piece):
-        current_piece = new_piece
-        redraw_event.set()
+    # if can_place_piece(x, y, new_piece):
+    #     current_piece = new_piece
+    #     redraw_event.set()
+
+    for x_offset, y_offset in kicks[len(current_piece)][current_rotation]:
+        if can_place_piece(x + x_offset, y + y_offset, new_piece):
+            x += x_offset
+            y += y_offset
+            current_piece = new_piece
+            redraw_event.set()
+            break
     else:
         current_rotation -= 1
         current_rotation %= 4
