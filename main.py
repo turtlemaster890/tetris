@@ -8,11 +8,13 @@ from getkey import getkey, keys
 from display import show_game
 
 pieces = [
-    [[1, 1, 1], [1, 0, 0]],
-    [[1, 1, 1], [0, 0, 1]],
-    [[1, 1], [1, 1]],
-    [[1, 1, 1, 1]],
-    [[1, 1, 1], [0, 1, 0]],
+    [[1, 1, 1], [1, 0, 0], [0, 0, 0]],
+    [[1, 1, 1], [0, 0, 1], [0, 0, 0]],
+    [[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]],
+    [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
+    [[0, 1, 0], [1, 1, 1], [0, 0, 0]],
+    [[1, 1, 0], [0, 1, 1], [0, 0, 0]],
+    [[0, 1, 1], [1, 1, 0], [0, 0, 0]]
 ]
 
 board = [["  "] * 10 for _ in range(12)]
@@ -22,11 +24,11 @@ def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
     # horiz_bias = current_rotation % 3 > 0
     # vert_bias = current_rotation > 1
     x = math.ceil(len(piece[0]) / 2) - 1
-    if current_rotation % 3 > 0:
-        x = len(piece[0]) - x - 1
+    # if current_rotation % 3 > 0:
+    #     x = len(piece[0]) - x - 1
     y = math.ceil(len(piece) / 2) - 1
-    if current_rotation > 1:
-        y = len(piece) - y - 1
+    # if current_rotation > 1:
+    #     y = len(piece) - y - 1
     return (x, y)
 
 
