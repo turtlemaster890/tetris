@@ -34,6 +34,8 @@ x, y = 4, 0
 
 current_rotation = 0
 
+points = 0
+
 current_piece = pieces[0]
 
 current_char = "❈ "
@@ -60,7 +62,12 @@ def display(redraw_event: Event):
                 if char != 0 and start_y + y_offset >= 0:
                     display_board[start_y + y_offset][start_x + x_offset] = current_char
 
-        show_game(display_board)
+        score_text = f"SCORE: {points:5d}"
+        box_text = [
+            score_text
+        ] + [" " * 12] * 3
+
+        show_game(display_board, box_text)
         # time.sleep(0.2)
         redraw_event.wait()
         redraw_event.clear()
@@ -110,7 +117,7 @@ def can_move_down() -> bool:
 
 
 def clean_rows():
-    global board
+    global board, points
     row = len(board)
     cleared_rows: list[int] = []
     playing_event.clear()
@@ -132,6 +139,7 @@ def clean_rows():
             # time.sleep(0.1)
             # del board[row]
             # board.insert(0, ["  "] * len(board[0]))
+            points += int(2500 * (1 + len(cleared_rows) * 0.25))
             cleared_rows.append(row)
             row = len(board)
             continue
@@ -142,7 +150,7 @@ def clean_rows():
 
 
 def move_down():
-    global current_piece, current_char, x, y
+    global current_piece, current_char, x, y, points
     # if not can_move_down():
     if not can_place_piece(x, y + 1):
         start_x, start_y = (
@@ -153,6 +161,8 @@ def move_down():
             for x_offset, char in enumerate(row):
                 if char != 0:
                     board[start_y + y_offset][start_x + x_offset] = current_char
+
+        points += 100
 
         redraw_event.set()
 
@@ -211,6 +221,7 @@ def rotate():
 
 
 def input_loop():
+    global points
     while True:
         key = getkey()
         match key:
@@ -225,6 +236,12 @@ def input_loop():
 
             case keys.UP:
                 rotate()
+
+            case keys.SPACE:
+                while can_place_piece(x, y + 1):
+                    move_down()
+                points += 100
+                move_down()
         while getkey(blocking=False):
             pass
 
