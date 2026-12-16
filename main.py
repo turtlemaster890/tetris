@@ -39,11 +39,11 @@ points = 0
 current_piece = random.choice(pieces)
 
 current_char = (
-    f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+    f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
 )
 
 next_piece = random.choice(pieces)
-next_char = f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+next_char = f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
 
 redraw_event = Event()
 
@@ -68,6 +68,22 @@ def display(redraw_event: Event):
                 # print(start_x + x_offset, x, get_central_piece(current_piece))
                 if char != 0 and start_y + y_offset >= 0:
                     display_board[start_y + y_offset][start_x + x_offset] = current_char
+
+        ghost_y = y
+        while can_place_piece(x, ghost_y + 1):
+            ghost_y += 1
+
+        if ghost_y != y:
+            start_x, start_y = (
+                x - get_central_piece(current_piece)[0],
+                ghost_y - get_central_piece(current_piece)[1],
+            )
+            for y_offset, row in enumerate(current_piece):
+                for x_offset, char in enumerate(row):
+                    if char != 0 and start_y + y_offset >= 0 and display_board[start_y + y_offset][start_x + x_offset] == "  ":
+                        display_board[start_y + y_offset][start_x + x_offset] = (
+                            "\x1b[2m" + current_char
+                        )
 
         # score_text = f"SCORE: {points:5d}"
         box_text = ["SCORE:      ", f"{points:5d}".ljust(12)] + [" " * 12] * 4
@@ -195,6 +211,9 @@ def move_down():
             for y_offset, row in enumerate(current_piece):
                 for x_offset, char in enumerate(row):
                     if char != 0:
+                        if start_y + y_offset < 0:
+                            print("You lose!")
+                            raise SystemExit
                         board[start_y + y_offset][start_x + x_offset] = current_char
 
             points += 100
@@ -211,12 +230,16 @@ def move_down():
             next_piece = random.choice(pieces)
             current_char = next_char
             next_char = (
-                f"\x1b[0;9{random.randint(0, 7)}m"
+                f"\x1b[9{random.randint(0, 7)}m"
                 + random.choice("❈❉❊✲✼✱✽❋❃")
                 + " \x1b[0m"
             )
             x, y = 4, 0
             current_rotation = 0
+
+            if not can_place_piece(x, y):
+                print("You lose!")
+                raise SystemExit
 
             clean_rows()
     else:
@@ -292,10 +315,10 @@ def input_loop():
                 rotate()
 
             case keys.SPACE:
+                leniency_frame = False
                 while can_place_piece(x, y + 1):
                     move_down()
                 points += 100
-                leniency_frame = False
                 move_down()
         while getkey(blocking=False):
             pass
