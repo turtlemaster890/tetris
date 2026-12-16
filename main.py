@@ -67,6 +67,19 @@ def can_move_down() -> bool:
     return True
 
 
+def clean_rows():
+    row = len(board)
+    while True:
+        row -= 1
+        if row < 0:
+            break
+        if all(char != "  " for char in board[row]):
+            del board[row]
+            board.insert(0, ["  "] * len(board[0]))
+            row = len(board)
+            continue
+
+
 def move_down():
     global current_piece, current_char, x, y
     if not can_move_down():
@@ -78,6 +91,8 @@ def move_down():
             for x_offset, char in enumerate(row):
                 if char != 0:
                     board[start_y + y_offset][start_x + x_offset] = current_char
+
+        clean_rows()
 
         current_piece = random.choice(pieces)
         current_char = random.choice("❈❉❊✲✼✱✽❋❃") + " "
@@ -107,7 +122,6 @@ def move_side(side: int):
         x += side
 
 def input_loop():
-    global x
     while True:
         key = getkey()
         match key:
