@@ -151,7 +151,7 @@ def move_down():
         redraw_event.set()
 
         current_piece = random.choice(pieces)
-        current_char = random.choice("❈❉❊✲✼✱✽❋❃") + " "
+        current_char = f"\x1b[0;9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
         x, y = 4, 0
 
         clean_rows()
@@ -217,6 +217,8 @@ def input_loop():
 
             case keys.UP:
                 rotate()
+        while getkey(blocking=False):
+            pass
 
 
 display_thread = Thread(target=display, daemon=True, args=[redraw_event])
