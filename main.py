@@ -1,7 +1,7 @@
 import math
 import random
 import time
-from threading import Thread
+from threading import Event, Thread
 
 from getkey import getkey, keys
 
@@ -30,8 +30,9 @@ current_piece = pieces[0]
 
 current_char = "❈ "
 
+redraw_event = Event()
 
-def display():
+def display(redraw_event: Event):
     while True:
         print("\x1bc")
         display_board = [line.copy() for line in board]
@@ -46,7 +47,9 @@ def display():
                     display_board[start_y + y_offset][start_x + x_offset] = current_char
 
         show_game(display_board)
-        time.sleep(0.2)
+        # time.sleep(0.2)
+        redraw_event.wait()
+        redraw_event.clear()
 
 
 def can_move_down() -> bool:
@@ -69,15 +72,31 @@ def can_move_down() -> bool:
 
 def clean_rows():
     row = len(board)
+    cleared_rows: list[int] = []
     while True:
         row -= 1
         if row < 0:
             break
         if all(char != "  " for char in board[row]):
-            del board[row]
-            board.insert(0, ["  "] * len(board[0]))
+            board[row][0] = "━─"
+            redraw_event.set()
+            for i in range(1, len(board[row])):
+                time.sleep(0.1)
+                board[row][i - 1] = "  "
+                board[row][i] = "━─"
+                redraw_event.set()
+            time.sleep(0.1)
+            board[row][-1] = "  "
+            redraw_event.set()
+            # time.sleep(0.1)
+            # del board[row]
+            # board.insert(0, ["  "] * len(board[0]))
+            cleared_rows.append(row)
             row = len(board)
             continue
+    for row in cleared_rows:
+        del board[row]
+        board.insert(0, ["  "] * len(board[0]))
 
 
 def move_down():
@@ -92,13 +111,16 @@ def move_down():
                 if char != 0:
                     board[start_y + y_offset][start_x + x_offset] = current_char
 
-        clean_rows()
+        redraw_event.set()
 
         current_piece = random.choice(pieces)
         current_char = random.choice("❈❉❊✲✼✱✽❋❃") + " "
         x, y = 4, 0
+        
+        clean_rows()
     else:
         y += 1
+    redraw_event.set()
 
 
 def can_move_side(side: int) -> bool:
@@ -120,6 +142,7 @@ def move_side(side: int):
     global x
     if can_move_side(side):
         x += side
+    redraw_event.set()
 
 def input_loop():
     while True:
@@ -135,7 +158,7 @@ def input_loop():
                 move_down()
 
 
-display_thread = Thread(target=display, daemon=True)
+display_thread = Thread(target=display, daemon=True, args=[redraw_event])
 display_thread.start()
 input_thread = Thread(target=input_loop, daemon=True)
 input_thread.run()
