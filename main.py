@@ -19,12 +19,20 @@ board = [["  "] * 10 for _ in range(12)]
 
 
 def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
+    # horiz_bias = current_rotation % 3 > 0
+    # vert_bias = current_rotation > 1
     x = math.ceil(len(piece[0]) / 2) - 1
+    if current_rotation % 3 > 0:
+        x = len(piece[0]) - x - 1
     y = math.ceil(len(piece) / 2) - 1
+    if current_rotation > 1:
+        y = len(piece) - y - 1
     return (x, y)
 
 
 x, y = 4, 0
+
+current_rotation = 0
 
 current_piece = pieces[0]
 
@@ -32,9 +40,11 @@ current_char = "❈ "
 
 redraw_event = Event()
 
+
 def display(redraw_event: Event):
     while True:
         print("\x1bc")
+        print(current_rotation, x, y)
         display_board = [line.copy() for line in board]
         start_x, start_y = (
             x - get_central_piece(current_piece)[0],
@@ -43,13 +53,38 @@ def display(redraw_event: Event):
         for y_offset, row in enumerate(current_piece):
             for x_offset, char in enumerate(row):
                 # print(start_x + x_offset, x, get_central_piece(current_piece))
-                if char != 0:
+                if char != 0 and start_y + y_offset >= 0:
                     display_board[start_y + y_offset][start_x + x_offset] = current_char
 
         show_game(display_board)
         # time.sleep(0.2)
         redraw_event.wait()
         redraw_event.clear()
+
+
+def can_place_piece(x: int, y: int, piece: list[list[int]] | None = None) -> bool:
+    if piece is None:
+        piece = current_piece
+    start_x, start_y = (
+        x - get_central_piece(piece)[0],
+        y - get_central_piece(piece)[1],
+    )
+    for offset_y, row in enumerate(piece):
+        for offset_x, char in enumerate(row):
+            if char != 0:
+                if start_y + offset_y >= len(board):
+                    return False
+                #     return False
+                if start_x + offset_x < 0:
+                    return False
+                if start_x + offset_x >= len(board[0]):
+                    return False
+                if start_y + offset_y < 0:
+                    continue
+                if board[start_y + offset_y][start_x + offset_x] != "  ":
+                    return False
+
+    return True
 
 
 def can_move_down() -> bool:
@@ -71,6 +106,7 @@ def can_move_down() -> bool:
 
 
 def clean_rows():
+    global board
     row = len(board)
     cleared_rows: list[int] = []
     while True:
@@ -94,17 +130,18 @@ def clean_rows():
             cleared_rows.append(row)
             row = len(board)
             continue
-    for row in cleared_rows:
-        del board[row]
+    board = [row for i, row in enumerate(board) if i not in cleared_rows]
+    for _ in range(len(cleared_rows)):
         board.insert(0, ["  "] * len(board[0]))
 
 
 def move_down():
     global current_piece, current_char, x, y
-    if not can_move_down():
+    # if not can_move_down():
+    if not can_place_piece(x, y + 1):
         start_x, start_y = (
             x - get_central_piece(current_piece)[0],
-            y - get_central_piece(current_piece)[1]
+            y - get_central_piece(current_piece)[1],
         )
         for y_offset, row in enumerate(current_piece):
             for x_offset, char in enumerate(row):
@@ -116,7 +153,7 @@ def move_down():
         current_piece = random.choice(pieces)
         current_char = random.choice("❈❉❊✲✼✱✽❋❃") + " "
         x, y = 4, 0
-        
+
         clean_rows()
     else:
         y += 1
@@ -126,23 +163,44 @@ def move_down():
 def can_move_side(side: int) -> bool:
     start_x, start_y = (
         x - get_central_piece(current_piece)[0],
-        y - get_central_piece(current_piece)[1]
+        y - get_central_piece(current_piece)[1],
     )
     for offset_y, row in enumerate(current_piece):
         for offset_x, char in enumerate(row):
             if char != 0:
-                if 0 <= start_x + offset_x + side < len(board[0]) and board[start_y + offset_y][start_x + offset_x + side] != "  ":
+                if (
+                    0 <= start_x + offset_x + side < len(board[0])
+                    and board[start_y + offset_y][start_x + offset_x + side] != "  "
+                ):
                     return False
-                if start_x + offset_x + side < 0 or start_x + offset_x + side >= len(board[0]):
+                if start_x + offset_x + side < 0 or start_x + offset_x + side >= len(
+                    board[0]
+                ):
                     return False
     return True
-                
+
 
 def move_side(side: int):
     global x
-    if can_move_side(side):
+    # if can_move_side(side):
+    if can_place_piece(x + side, y):
         x += side
     redraw_event.set()
+
+
+def rotate():
+    global current_rotation, current_piece
+    new_piece = [[0] * len(current_piece) for _ in range(len(current_piece[0]))]
+    for i, row in enumerate(current_piece):
+        for j, char in enumerate(row):
+            new_piece[j][-1 - i] = char
+
+    if can_place_piece(x, y, new_piece):
+        current_rotation += 1
+        current_rotation %= 4
+        current_piece = new_piece
+        redraw_event.set()
+
 
 def input_loop():
     while True:
@@ -156,6 +214,9 @@ def input_loop():
 
             case keys.DOWN:
                 move_down()
+
+            case keys.UP:
+                rotate()
 
 
 display_thread = Thread(target=display, daemon=True, args=[redraw_event])
