@@ -67,11 +67,15 @@ redraw_event = Event()
 playing_event = Event()
 playing_event.set()
 
+game_over_event = Event()
+
 leniency_frame = True
 
 
 def display(redraw_event: Event):
     while True:
+        if game_over_event.is_set():
+            break
         print("\x1bc")
         # print(current_rotation, x, y)
         # print(playing_event.is_set())
@@ -223,8 +227,7 @@ def move_down():
             leniency_frame = False
         else:
             if not can_place_piece(x, y):
-                print("You lose!")
-                raise SystemExit
+                game_over_event.set()
             leniency_frame = True
             start_x, start_y = (
                 x - get_central_piece(current_piece)[0],
@@ -234,8 +237,7 @@ def move_down():
                 for x_offset, char in enumerate(row):
                     if char != 0:
                         if start_y + y_offset < 0:
-                            print("You lose!")
-                            raise SystemExit
+                            game_over_event.set()
                         board[start_y + y_offset][start_x + x_offset] = current_char
 
             points += 100
@@ -260,8 +262,7 @@ def move_down():
             current_rotation = 0
 
             if not can_place_piece(x, y):
-                print("You lose!")
-                raise SystemExit
+                game_over_event.set()
 
             clean_rows()
     else:
@@ -327,6 +328,8 @@ def rotate():
 def input_loop():
     global points, leniency_frame
     while True:
+        if game_over_event.is_set():
+            break
         key = getkey()
         if not playing_event.is_set():
             continue
@@ -356,6 +359,8 @@ def input_loop():
 
 def grav_loop():
     while True:
+        if game_over_event.is_set():
+            break
         move_down()
         time.sleep(0.35)
         playing_event.wait()
