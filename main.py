@@ -1,7 +1,9 @@
+import json
 import math
 import random
 import time
 from threading import Event, Thread
+from typing import Any
 
 from getkey import getkey, keys
 
@@ -52,6 +54,8 @@ x, y = 4, 0
 current_rotation = 0
 
 points = 0
+
+high_score = 0
 
 current_piece = random.choice(pieces)
 
@@ -112,7 +116,7 @@ def display():
                         )
 
         # score_text = f"SCORE: {points:5d}"
-        box_text = ["SCORE:      ", f"{points:5d}".ljust(12)] + [" " * 12] * 4
+        box_text = ["SCORE:      ", f"{points:5d}".ljust(12), "HIGH SCORE: ", f"{high_score:5d}".ljust(12)] + [" " * 12]
 
         next_piece_text: list[str] = []
         x_offset = get_central_piece(next_piece)[0]
@@ -368,7 +372,14 @@ def grav_loop():
 
 
 def run():
+    global high_score
     while True:
+        try:
+            with open("tetris_stats.json", "r") as f:
+                data: dict[str, Any] = json.load(f)
+                high_score = data["high_score"]
+        except FileNotFoundError:
+            high_score = 0
         game_over_event.clear()
         display_thread = Thread(target=display, daemon=True)
         display_thread.start()
@@ -386,7 +397,19 @@ def run():
             "R to replay".center(12),
             "Esc to exit".center(12),
         ]
-        show_game(board, top=main_display)
+        if points > high_score:
+            sub_display = ["New high".center(12), "Score!".center(12)] + [" " * 12] * 3
+            try:
+                with open("tetris_stats.json", "r") as f:
+                    data = json.load(f)
+            except FileNotFoundError:
+                data = {}
+            data["high_score"] = points
+            with open("tetris_stats.json", "w") as f:
+                json.dump(data, f, indent=4)
+        else:
+            sub_display = None
+        show_game(board, top=main_display, bottom=sub_display)
         while True:
             key = getkey()
             if not isinstance(key, str):
