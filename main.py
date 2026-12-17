@@ -72,7 +72,7 @@ game_over_event = Event()
 leniency_frame = True
 
 
-def display(redraw_event: Event):
+def display():
     while True:
         if game_over_event.is_set():
             break
@@ -348,10 +348,10 @@ def input_loop():
                 rotate()
 
             case keys.SPACE:
-                leniency_frame = False
                 while can_place_piece(x, y + 1):
                     move_down()
                 points += 100
+                leniency_frame = False
                 move_down()
         while getkey(blocking=False):
             pass
@@ -360,15 +360,42 @@ def input_loop():
 def grav_loop():
     while True:
         if game_over_event.is_set():
+            redraw_event.set()
             break
         move_down()
         time.sleep(0.35)
         playing_event.wait()
 
 
-display_thread = Thread(target=display, daemon=True, args=[redraw_event])
-display_thread.start()
-grav_thread = Thread(target=grav_loop, daemon=True)
-grav_thread.start()
-input_thread = Thread(target=input_loop, daemon=True)
-input_thread.run()
+def run():
+    while True:
+        game_over_event.clear()
+        display_thread = Thread(target=display, daemon=True)
+        display_thread.start()
+        grav_thread = Thread(target=grav_loop, daemon=True)
+        grav_thread.start()
+        input_thread = Thread(target=input_loop, daemon=True)
+        input_thread.start()
+
+        while not game_over_event.is_set():
+            time.sleep(0.1)
+
+        main_display = [
+            "Your score:".center(12),
+            str(points).center(12),
+            "R to replay".center(12),
+            "Esc to exit".center(12),
+        ]
+        show_game(board, top=main_display)
+        while True:
+            key = getkey()
+            if not isinstance(key, str):
+                continue
+            if key.lower() == "r":
+                break
+            if key == keys.ESC:
+                return
+
+
+if __name__ == "__main__":
+    run()
