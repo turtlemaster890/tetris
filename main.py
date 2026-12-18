@@ -57,13 +57,24 @@ points = 0
 
 high_score = 0
 
-current_piece = random.choice(pieces)
+piece_bag = pieces.copy()
+
+random.shuffle(piece_bag)
+
+def get_piece() -> list[list[int]]:
+    global piece_bag
+    if len(piece_bag) == 0:
+        piece_bag = pieces.copy()
+        random.shuffle(piece_bag)
+    return piece_bag.pop()
+
+current_piece = get_piece()
 
 current_char = (
     f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
 )
 
-next_piece = random.choice(pieces)
+next_piece = get_piece()
 next_char = f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
 
 redraw_event = Event()
@@ -260,7 +271,7 @@ def move_down():
             #     + " \x1b[0m"
             # )
             current_piece = next_piece
-            next_piece = random.choice(pieces)
+            next_piece = get_piece()
             current_char = next_char
             next_char = (
                 f"\x1b[9{random.randint(0, 7)}m"
@@ -387,7 +398,8 @@ def run():
         current_char, \
         next_piece, \
         next_char, \
-        board
+        board, \
+        piece_bag
     while True:
         board = [["  "] * 10 for _ in range(12)]
 
@@ -397,13 +409,17 @@ def run():
 
         points = 0
 
-        current_piece = random.choice(pieces)
+        piece_bag = pieces.copy()
+
+        random.shuffle(piece_bag)
+
+        current_piece = get_piece()
 
         current_char = (
             f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
         )
 
-        next_piece = random.choice(pieces)
+        next_piece = get_piece()
         next_char = (
             f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
         )
