@@ -34,8 +34,6 @@ kicks: dict[int, dict[int, list[tuple[int, int]]]] = {
     },
 }
 
-board = [["  "] * 10 for _ in range(12)]
-
 
 def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
     # horiz_bias = current_rotation % 3 > 0
@@ -48,6 +46,8 @@ def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
     #     y = len(piece) - y - 1
     return (x, y)
 
+
+board = [["  "] * 10 for _ in range(12)]
 
 x, y = 4, 0
 
@@ -116,7 +116,12 @@ def display():
                         )
 
         # score_text = f"SCORE: {points:5d}"
-        box_text = ["SCORE:      ", f"{points:5d}".ljust(12), "HIGH SCORE: ", f"{high_score:5d}".ljust(12)] + [" " * 12]
+        box_text = [
+            "SCORE:      ",
+            f"{points:5d}".ljust(12),
+            "HIGH SCORE: ",
+            f"{high_score:5d}".ljust(12),
+        ] + [" " * 12]
 
         next_piece_text: list[str] = []
         x_offset = get_central_piece(next_piece)[0]
@@ -372,8 +377,37 @@ def grav_loop():
 
 
 def run():
-    global high_score
+    global \
+        high_score, \
+        x, \
+        y, \
+        current_rotation, \
+        points, \
+        current_piece, \
+        current_char, \
+        next_piece, \
+        next_char, \
+        board
     while True:
+        board = [["  "] * 10 for _ in range(12)]
+
+        x, y = 4, 0
+
+        current_rotation = 0
+
+        points = 0
+
+        current_piece = random.choice(pieces)
+
+        current_char = (
+            f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+        )
+
+        next_piece = random.choice(pieces)
+        next_char = (
+            f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+        )
+
         try:
             with open("tetris_stats.json", "r") as f:
                 data: dict[str, Any] = json.load(f)
