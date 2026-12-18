@@ -13,6 +13,7 @@ def run():
         ],
         "blinking": [["Blink", "No Blink"], ["\x1b[5m", ""], 1],
         "hasGhost": [["Ghost", "No Ghost"], [True, False], 0],
+        "colour": [["Colourful", "Not"], [7, 0], 0],
     }
 
     def get_setting(key: str):
@@ -22,7 +23,9 @@ def run():
     while True:
         blink_char = get_setting("blinking")
         game = PlayerControlledTetris(
-            [blink_char + c for c in get_setting("charList")], get_setting("hasGhost")
+            [blink_char + c for c in get_setting("charList")],
+            get_setting("hasGhost"),
+            get_setting("colour"),
         )
 
         game.run()

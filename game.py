@@ -44,6 +44,7 @@ def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
 class TetrisGame:
     def __init__(self):
         self.char_list = [(c + " ") for c in "❈❉❊✲✼✱✽❋❃"]
+        self.max_colour = 7
         self.reset()
 
     def reset(self):
@@ -71,12 +72,16 @@ class TetrisGame:
         self.current_piece = self.get_piece()
 
         self.current_char = (
-            f"\x1b[9{random.randint(0, 7)}m" + random.choice(self.char_list) + "\x1b[0m"
+            f"\x1b[9{random.randint(0, self.max_colour)}m"
+            + random.choice(self.char_list)
+            + "\x1b[0m"
         )
 
         self.next_piece = self.get_piece()
         self.next_char = (
-            f"\x1b[9{random.randint(0, 7)}m" + random.choice(self.char_list) + "\x1b[0m"
+            f"\x1b[9{random.randint(0, self.max_colour)}m"
+            + random.choice(self.char_list)
+            + "\x1b[0m"
         )
 
         self.redraw_event = Event()
@@ -195,7 +200,7 @@ class TetrisGame:
                 self.next_piece = self.get_piece()
                 self.current_char = self.next_char
                 self.next_char = (
-                    f"\x1b[9{random.randint(0, 7)}m"
+                    f"\x1b[9{random.randint(0, self.max_colour)}m"
                     + random.choice(self.char_list)
                     + "\x1b[0m"
                 )
@@ -261,10 +266,16 @@ class TetrisGame:
 
 
 class PlayerControlledTetris(TetrisGame):
-    def __init__(self, charList: str | list = "❈❉❊✲✼✱✽❋❃", hasGhost: bool = True):
+    def __init__(
+        self,
+        charList: str | list = "❈❉❊✲✼✱✽❋❃",
+        hasGhost: bool = True,
+        maxColour: int = 7,
+    ):
         # super().__init__()
         self.char_list = charList
         self.has_ghost = hasGhost
+        self.max_colour = maxColour
         self.reset()
 
     def display(self):
@@ -300,12 +311,14 @@ class PlayerControlledTetris(TetrisGame):
                             if (
                                 char != 0
                                 and start_y + y_offset >= 0
-                                and display_board[start_y + y_offset][start_x + x_offset]
+                                and display_board[start_y + y_offset][
+                                    start_x + x_offset
+                                ]
                                 == "  "
                             ):
-                                display_board[start_y + y_offset][start_x + x_offset] = (
-                                    "\x1b[2m" + self.current_char
-                                )
+                                display_board[start_y + y_offset][
+                                    start_x + x_offset
+                                ] = "\x1b[2m" + self.current_char
 
             # score_text = f"SCORE: {points:5d}"
             box_text = [
