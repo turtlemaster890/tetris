@@ -43,6 +43,7 @@ def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
 
 class TetrisGame:
     def __init__(self):
+        self.char_list = [(c + " ") for c in "❈❉❊✲✼✱✽❋❃"]
         self.reset()
 
     def reset(self):
@@ -70,12 +71,12 @@ class TetrisGame:
         self.current_piece = self.get_piece()
 
         self.current_char = (
-            f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+            f"\x1b[9{random.randint(0, 7)}m" + random.choice(self.char_list) + "\x1b[0m"
         )
 
         self.next_piece = self.get_piece()
         self.next_char = (
-            f"\x1b[9{random.randint(0, 7)}m" + random.choice("❈❉❊✲✼✱✽❋❃") + " \x1b[0m"
+            f"\x1b[9{random.randint(0, 7)}m" + random.choice(self.char_list) + "\x1b[0m"
         )
 
         self.redraw_event = Event()
@@ -149,11 +150,11 @@ class TetrisGame:
                 self.board[row][0] = "━─"
                 self.redraw_event.set()
                 for i in range(1, len(self.board[row])):
-                    time.sleep(0.1)
+                    time.sleep(0.05)
                     self.board[row][i - 1] = "  "
                     self.board[row][i] = "━─"
                     self.redraw_event.set()
-                time.sleep(0.1)
+                time.sleep(0.05)
                 self.board[row][-1] = "  "
                 self.redraw_event.set()
                 self.points += int(2500 * (1 + len(cleared_rows) * 0.25))
@@ -195,8 +196,8 @@ class TetrisGame:
                 self.current_char = self.next_char
                 self.next_char = (
                     f"\x1b[9{random.randint(0, 7)}m"
-                    + random.choice("❈❉❊✲✼✱✽❋❃")
-                    + " \x1b[0m"
+                    + random.choice(self.char_list)
+                    + "\x1b[0m"
                 )
                 self.x, self.y = 4, 0
                 self.current_rotation = 0
@@ -260,6 +261,12 @@ class TetrisGame:
 
 
 class PlayerControlledTetris(TetrisGame):
+    def __init__(self, charList: str | list = "❈❉❊✲✼✱✽❋❃", hasGhost: bool = True):
+        # super().__init__()
+        self.char_list = charList
+        self.has_ghost = hasGhost
+        self.reset()
+
     def display(self):
         while True:
             if self.game_over_event.is_set():
@@ -278,26 +285,27 @@ class PlayerControlledTetris(TetrisGame):
                             self.current_char
                         )
 
-            ghost_y = self.y
-            while self.can_place_piece(self.x, ghost_y + 1):
-                ghost_y += 1
+            if self.has_ghost:
+                ghost_y = self.y
+                while self.can_place_piece(self.x, ghost_y + 1):
+                    ghost_y += 1
 
-            if ghost_y != self.y:
-                start_x, start_y = (
-                    self.x - get_central_piece(self.current_piece)[0],
-                    ghost_y - get_central_piece(self.current_piece)[1],
-                )
-                for y_offset, row in enumerate(self.current_piece):
-                    for x_offset, char in enumerate(row):
-                        if (
-                            char != 0
-                            and start_y + y_offset >= 0
-                            and display_board[start_y + y_offset][start_x + x_offset]
-                            == "  "
-                        ):
-                            display_board[start_y + y_offset][start_x + x_offset] = (
-                                "\x1b[2m" + self.current_char
-                            )
+                if ghost_y != self.y:
+                    start_x, start_y = (
+                        self.x - get_central_piece(self.current_piece)[0],
+                        ghost_y - get_central_piece(self.current_piece)[1],
+                    )
+                    for y_offset, row in enumerate(self.current_piece):
+                        for x_offset, char in enumerate(row):
+                            if (
+                                char != 0
+                                and start_y + y_offset >= 0
+                                and display_board[start_y + y_offset][start_x + x_offset]
+                                == "  "
+                            ):
+                                display_board[start_y + y_offset][start_x + x_offset] = (
+                                    "\x1b[2m" + self.current_char
+                                )
 
             # score_text = f"SCORE: {points:5d}"
             box_text = [
