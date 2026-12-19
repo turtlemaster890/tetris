@@ -4,6 +4,7 @@ import json
 import math
 import random
 import time
+from abc import ABC
 from copy import copy
 from dataclasses import dataclass
 from threading import Event, Thread
@@ -14,55 +15,33 @@ from getkey import getkey, keys
 from display import show_game
 
 
-@dataclass
-class Piece:
-    _shape: list[list[int]]
-
-    def copy(self) -> Self:
-        return copy(self)
+class PieceModifier(ABC):
+    colour: int
 
     def place(
-        self,
-        game: RoguelikeTetris,
-        x: int,
-        y: int,
-        redraw_event: Event,
+        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
     ) -> int:
         return 100
 
     def clear_row(self) -> int:
         return 250
 
-    def __getitem__(self, key):
-        return self._shape[key]
 
-    def __len__(self):
-        return len(self._shape)
+class BombModifier(PieceModifier):
+    colour = 1
 
-    def __iter__(self):
-        return iter(self._shape)
-
-
-class PausyPiece(Piece):
-    def clear_row(self) -> int:
-        time.sleep(0.2)
-        return super().clear_row()
-
-
-class BombPiece(Piece):
     def place(
         self,
+        piece: Piece,
         game: RoguelikeTetris,
         x: int,
         y: int,
         redraw_event: Event,
     ) -> int:
         hit_positions: set[tuple[int, int]] = set()
-        x_start = x - get_central_piece(self)[0]
-        y_start = y - get_central_piece(self)[1]
-        piece_rows = list(self)
-        y_end = y_start + len(piece_rows)
-        x_end = x_start + (len(piece_rows[0]) if piece_rows else 0)
+        x_start = x - get_central_piece(piece)[0]
+        y_start = y - get_central_piece(piece)[1]
+        piece_rows = list(piece)
 
         for y_offset, row in enumerate(piece_rows):
             for x_offset, c in enumerate(row):
@@ -82,78 +61,178 @@ class BombPiece(Piece):
                                     game.board[blast_y][column] = "🔥"
                                     game._piece_board[blast_y][column] = None
                                     redraw_event.set()
-                                    # in_piece = (
-                                    #     x_start <= column < x_end
-                                    #     and y_start <= blast_y < y_end
-                                    #     and piece_rows[blast_y - y_start][
-                                    #         column - x_start
-                                    #     ]
-                                    #     != 0
-                                    # )
-                                    # if not in_piece:
                                     time.sleep(0.1)
 
         time.sleep(0.5)
-        # for row in range(y - 1, y + 2):
-        #     if 0 <= row < len(board):
-        #         for column in range(x - 1, x + 2):
-        #             if 0 <= column < len(board[row]):
-        #                 board[row][column] = "  "
         for hit_x, hit_y in hit_positions:
             game.board[hit_y][hit_x] = "  "
         redraw_event.set()
         return 0
 
 
-class HeavyPiece(Piece):
-    def place(self, game: RoguelikeTetris, x: int, y: int, redraw_event: Event) -> int:
-        x_start = x - get_central_piece(self)[0]
-        y_start = y - get_central_piece(self)[1]
+class HeavyModifier(PieceModifier):
+    colour = 0
 
-        for y_offset, row in enumerate(self[::-1]):
-            y_offset = len(self) - y_offset - 1
+    def place(
+        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+    ) -> int:
+        x_start = x - get_central_piece(piece)[0]
+        y_start = y - get_central_piece(piece)[1]
+
+        for y_offset, row in enumerate(iterable=piece[::-1]):
+            y_offset = len(piece) - y_offset - 1
             for x_offset, c in enumerate(row):
                 if c != 0:
                     current_y = y_start + y_offset
-                    while game.can_place_piece(x_start + x_offset, current_y + 1, [[1]]):
+                    while game.can_place_piece(
+                        x_start + x_offset, current_y + 1, [[1]]
+                    ):
                         current_y += 1
-                        game.board[current_y][x_start + x_offset] = game.board[current_y - 1][x_start + x_offset]
+                        game.board[current_y][x_start + x_offset] = game.board[
+                            current_y - 1
+                        ][x_start + x_offset]
                         game.board[current_y - 1][x_start + x_offset] = "  "
                         redraw_event.set()
                         time.sleep(0.1)
                     if current_y != y_start + y_offset:
-                    #     game.board[current_y][x_start + x_offset] = game.board[y_start + y_offset][x_start + x_offset]
-                    #     game.board[y_start + y_offset][x_start + x_offset] = "  "
-                        game._piece_board[current_y][x_start + x_offset] = self
+                        #     game.board[current_y][x_start + x_offset] = game.board[y_start + y_offset][x_start + x_offset]
+                        #     game.board[y_start + y_offset][x_start + x_offset] = "  "
+                        game._piece_board[current_y][x_start + x_offset] = piece
                         game._piece_board[y_start + y_offset][x_start + x_offset] = None
                     #     redraw_event.set()
                     #     time.sleep(0.1)
 
-        return super().place(game, x, y, redraw_event)
-        
+        return super().place(piece, game, x, y, redraw_event)
 
 
-# pieces: list[Piece] = [
-#     Piece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
-#     Piece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
-#     HeavyPiece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]]),
-#     Piece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
-#     PausyPiece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
-#     Piece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
-#     BombPiece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
-#     # BombPiece([[0, 0, 0], [0, 1, 0], [0, 0, 0]]),
-# ]
+@dataclass
+class Piece:
+    _shape: list[list[int]]
+    _modifier: PieceModifier | None = None
+
+    def copy(self) -> Self:
+        return copy(self)
+
+    def place(
+        self,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+    ) -> int:
+        if self._modifier:
+            return self._modifier.place(self, game, x, y, redraw_event)
+        return 100
+
+    def clear_row(self) -> int:
+        if self._modifier:
+            return self._modifier.clear_row()
+        return 250
+
+    def __getitem__(self, key):
+        return self._shape[key]
+
+    def __len__(self):
+        return len(self._shape)
+
+    def __iter__(self):
+        return iter(self._shape)
+
+
+# class PausyPiece(Piece):
+#     def clear_row(self) -> int:
+#         time.sleep(0.2)
+#         return super().clear_row()
+
+
+# class BombPiece(Piece):
+#     def place(
+#         self,
+#         game: RoguelikeTetris,
+#         x: int,
+#         y: int,
+#         redraw_event: Event,
+#     ) -> int:
+#         hit_positions: set[tuple[int, int]] = set()
+#         x_start = x - get_central_piece(self)[0]
+#         y_start = y - get_central_piece(self)[1]
+#         piece_rows = list(self)
+
+#         for y_offset, row in enumerate(piece_rows):
+#             for x_offset, c in enumerate(row):
+#                 if c != 0:
+#                     for blast_y in range(
+#                         y_start + y_offset - 1, y_start + y_offset + 2
+#                     ):
+#                         if 0 <= blast_y < len(game.board):
+#                             for column in range(
+#                                 x_start + x_offset - 1, x_start + x_offset + 2
+#                             ):
+#                                 if (
+#                                     0 <= column < len(game.board[blast_y])
+#                                     and (column, blast_y) not in hit_positions
+#                                 ):
+#                                     hit_positions.add((column, blast_y))
+#                                     game.board[blast_y][column] = "🔥"
+#                                     game._piece_board[blast_y][column] = None
+#                                     redraw_event.set()
+#                                     time.sleep(0.1)
+
+#         time.sleep(0.5)
+#         for hit_x, hit_y in hit_positions:
+#             game.board[hit_y][hit_x] = "  "
+#         redraw_event.set()
+#         return 0
+
+
+# class HeavyPiece(Piece):
+#     def place(self, game: RoguelikeTetris, x: int, y: int, redraw_event: Event) -> int:
+#         x_start = x - get_central_piece(self)[0]
+#         y_start = y - get_central_piece(self)[1]
+
+#         for y_offset, row in enumerate(self[::-1]):
+#             y_offset = len(self) - y_offset - 1
+#             for x_offset, c in enumerate(row):
+#                 if c != 0:
+#                     current_y = y_start + y_offset
+#                     while game.can_place_piece(x_start + x_offset, current_y + 1, [[1]]):
+#                         current_y += 1
+#                         game.board[current_y][x_start + x_offset] = game.board[current_y - 1][x_start + x_offset]
+#                         game.board[current_y - 1][x_start + x_offset] = "  "
+#                         redraw_event.set()
+#                         time.sleep(0.1)
+#                     if current_y != y_start + y_offset:
+#                     #     game.board[current_y][x_start + x_offset] = game.board[y_start + y_offset][x_start + x_offset]
+#                     #     game.board[y_start + y_offset][x_start + x_offset] = "  "
+#                         game._piece_board[current_y][x_start + x_offset] = self
+#                         game._piece_board[y_start + y_offset][x_start + x_offset] = None
+#                     #     redraw_event.set()
+#                     #     time.sleep(0.1)
+
+#         return super().place(game, x, y, redraw_event)
+
 
 pieces: list[Piece] = [
-    HeavyPiece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
-    HeavyPiece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
-    HeavyPiece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]]),
-    HeavyPiece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
-    HeavyPiece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
-    HeavyPiece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
-    HeavyPiece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
+    Piece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
+    Piece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
+    Piece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]]),
+    Piece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
+    Piece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
+    Piece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
+    Piece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
     # BombPiece([[0, 0, 0], [0, 1, 0], [0, 0, 0]]),
 ]
+
+# pieces: list[Piece] = [
+#     Piece([[1, 1, 1], [1, 0, 0], [0, 0, 0]], HeavyModifier()),
+#     Piece([[1, 1, 1], [0, 0, 1], [0, 0, 0]], HeavyModifier()),
+#     Piece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]], HeavyModifier()),
+#     Piece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]], HeavyModifier()),
+#     Piece([[0, 1, 0], [1, 1, 1], [0, 0, 0]], HeavyModifier()),
+#     Piece([[1, 1, 0], [0, 1, 1], [0, 0, 0]], HeavyModifier()),
+#     Piece([[0, 1, 1], [1, 1, 0], [0, 0, 0]], HeavyModifier()),
+#     # BombPiece([[0, 0, 0], [0, 1, 0], [0, 0, 0]]),
+# ]
 
 kicks: dict[int, dict[int, list[tuple[int, int]]]] = {
     3: {
@@ -207,18 +286,23 @@ class TetrisGame:
         # random.shuffle(self.piece_bag)
 
         self.current_piece = self.get_piece()
-
+        if self.current_piece._modifier:
+            colour = self.current_piece._modifier.colour
+        else:
+            colour = 7
         self.current_char = (
-            f"\x1b[9{random.randint(0, self.max_colour)}m"
-            + random.choice(self.char_list)
-            + "\x1b[0m"
+            # f"\x1b[9{random.randint(0, self.max_colour)}m"
+            f"\x1b[9{colour}m" + random.choice(self.char_list) + "\x1b[0m"
         )
 
         self.next_piece = self.get_piece()
+        if self.next_piece._modifier:
+            colour = self.next_piece._modifier.colour
+        else:
+            colour = 7
         self.next_char = (
-            f"\x1b[9{random.randint(0, self.max_colour)}m"
-            + random.choice(self.char_list)
-            + "\x1b[0m"
+            # f"\x1b[9{random.randint(0, self.max_colour)}m"
+            f"\x1b[9{colour}m" + random.choice(self.char_list) + "\x1b[0m"
         )
 
         self.redraw_event = Event()
@@ -236,7 +320,9 @@ class TetrisGame:
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
 
-    def can_place_piece(self, x: int, y: int, piece: Piece | list[list[int]] | None = None) -> bool:
+    def can_place_piece(
+        self, x: int, y: int, piece: Piece | list[list[int]] | None = None
+    ) -> bool:
         if piece is None:
             piece = self.current_piece
         start_x, start_y = (
@@ -339,10 +425,13 @@ class TetrisGame:
                 self.current_piece = self.next_piece
                 self.next_piece = self.get_piece()
                 self.current_char = self.next_char
+                if self.next_piece._modifier:
+                    colour = self.next_piece._modifier.colour
+                else:
+                    colour = 7
                 self.next_char = (
-                    f"\x1b[9{random.randint(0, self.max_colour)}m"
-                    + random.choice(self.char_list)
-                    + "\x1b[0m"
+                    # f"\x1b[9{random.randint(0, self.max_colour)}m"
+                    f"\x1b[9{colour}m" + random.choice(self.char_list) + "\x1b[0m"
                 )
                 self.x, self.y = 4, 0
                 self.current_rotation = 0
@@ -567,6 +656,9 @@ class RoguelikeTetris(PlayerControlledTetris):
     def get_piece(self) -> Piece:
         if len(self.piece_bag) == 0:
             self.piece_bag = [piece.copy() for piece in self.full_piece_bag]
+            for piece in self.piece_bag:
+                if random.random() <= 0.25:
+                    piece._modifier = random.choice([HeavyModifier, BombModifier])()
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
 
@@ -591,12 +683,12 @@ class RoguelikeTetris(PlayerControlledTetris):
 
         self.current_char = "  "
 
-        self.points += self.current_piece.place(
-            self, self.x, self.y, self.redraw_event
-        )
+        self.points += self.current_piece.place(self, self.x, self.y, self.redraw_event)
         self.playing_event.set()
 
-    def can_place_piece(self, x: int, y: int, piece: Piece | list[list[int]] | None = None) -> bool:
+    def can_place_piece(
+        self, x: int, y: int, piece: Piece | list[list[int]] | None = None
+    ) -> bool:
         if piece is None:
             piece = self.current_piece
         start_x, start_y = (
@@ -615,7 +707,10 @@ class RoguelikeTetris(PlayerControlledTetris):
                         return False
                     if start_y + offset_y < 0:
                         continue
-                    if self._piece_board[start_y + offset_y][start_x + offset_x] != None:
+                    if (
+                        self._piece_board[start_y + offset_y][start_x + offset_x]
+                        != None
+                    ):
                         return False
 
         return True
