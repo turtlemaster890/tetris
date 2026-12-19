@@ -1,7 +1,7 @@
 from getkey import getkey, keys
 
 from display import show_game
-from game import PlayerControlledTetris
+from game import RoguelikeTetris
 
 
 def run():
@@ -22,7 +22,7 @@ def run():
 
     while True:
         blink_char = get_setting("blinking")
-        game = PlayerControlledTetris(
+        game = RoguelikeTetris(
             [blink_char + c for c in get_setting("charList")],
             get_setting("hasGhost"),
             get_setting("colour"),

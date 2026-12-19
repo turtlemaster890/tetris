@@ -2,21 +2,53 @@ import json
 import math
 import random
 import time
+from copy import copy
+from dataclasses import dataclass
 from threading import Event, Thread
-from typing import Any
+from typing import Any, Self
 
 from getkey import getkey, keys
 
 from display import show_game
 
-pieces = [
-    [[1, 1, 1], [1, 0, 0], [0, 0, 0]],
-    [[1, 1, 1], [0, 0, 1], [0, 0, 0]],
-    [[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]],
-    [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
-    [[0, 1, 0], [1, 1, 1], [0, 0, 0]],
-    [[1, 1, 0], [0, 1, 1], [0, 0, 0]],
-    [[0, 1, 1], [1, 1, 0], [0, 0, 0]],
+
+@dataclass
+class Piece:
+    _shape: list[list[int]]
+
+    def copy(self) -> Self:
+        return copy(self)
+
+    def place(self, board: list[list[str]]) -> int:
+        return 100
+
+    def clear_row(self) -> int:
+        return 250
+
+    def __getitem__(self, key):
+        return self._shape[key]
+
+    def __len__(self):
+        return len(self._shape)
+
+    def __iter__(self):
+        return iter(self._shape)
+
+
+class PausyPiece(Piece):
+    def clear_row(self) -> int:
+        time.sleep(0.2)
+        return super().clear_row()
+
+
+pieces: list[Piece] = [
+    Piece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
+    Piece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
+    Piece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]]),
+    Piece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
+    PausyPiece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
+    Piece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
+    Piece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
 ]
 
 kicks: dict[int, dict[int, list[tuple[int, int]]]] = {
@@ -35,7 +67,7 @@ kicks: dict[int, dict[int, list[tuple[int, int]]]] = {
 }
 
 
-def get_central_piece(piece: list[list[int]]) -> tuple[int, int]:
+def get_central_piece(piece: Piece) -> tuple[int, int]:
     x = math.ceil(len(piece[0]) / 2) - 1
     y = math.ceil(len(piece) / 2) - 1
     return (x, y)
@@ -65,9 +97,10 @@ class TetrisGame:
         except FileNotFoundError:
             self.high_score = 0
 
-        self.piece_bag = pieces.copy()
+        # self.piece_bag = pieces.copy()
+        self.piece_bag: list[Piece] = []
 
-        random.shuffle(self.piece_bag)
+        # random.shuffle(self.piece_bag)
 
         self.current_piece = self.get_piece()
 
@@ -93,15 +126,13 @@ class TetrisGame:
 
         self.leniency_frame = True
 
-    def get_piece(self) -> list[list[int]]:
+    def get_piece(self) -> Piece:
         if len(self.piece_bag) == 0:
             self.piece_bag = pieces.copy()
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
 
-    def can_place_piece(
-        self, x: int, y: int, piece: list[list[int]] | None = None
-    ) -> bool:
+    def can_place_piece(self, x: int, y: int, piece: Piece | None = None) -> bool:
         if piece is None:
             piece = self.current_piece
         start_x, start_y = (
@@ -171,6 +202,22 @@ class TetrisGame:
             self.board.insert(0, ["  "] * len(self.board[0]))
         self.playing_event.set()
 
+    def lock_piece(self):
+        start_x, start_y = (
+            self.x - get_central_piece(self.current_piece)[0],
+            self.y - get_central_piece(self.current_piece)[1],
+        )
+        for y_offset, row in enumerate(self.current_piece):
+            for x_offset, char in enumerate(row):
+                if char != 0:
+                    if start_y + y_offset < 0:
+                        self.game_over_event.set()
+                    self.board[start_y + y_offset][start_x + x_offset] = (
+                        self.current_char
+                    )
+
+        self.points += 100
+
     def move_down(self):
         if not self.can_place_piece(self.x, self.y + 1):
             if self.leniency_frame:
@@ -179,20 +226,8 @@ class TetrisGame:
                 if not self.can_place_piece(self.x, self.y):
                     self.game_over_event.set()
                 self.leniency_frame = True
-                start_x, start_y = (
-                    self.x - get_central_piece(self.current_piece)[0],
-                    self.y - get_central_piece(self.current_piece)[1],
-                )
-                for y_offset, row in enumerate(self.current_piece):
-                    for x_offset, char in enumerate(row):
-                        if char != 0:
-                            if start_y + y_offset < 0:
-                                self.game_over_event.set()
-                            self.board[start_y + y_offset][start_x + x_offset] = (
-                                self.current_char
-                            )
 
-                self.points += 100
+                self.lock_piece()
 
                 self.redraw_event.set()
 
@@ -243,7 +278,8 @@ class TetrisGame:
         self.redraw_event.set()
 
     def rotate(self):
-        new_piece = [
+        new_piece = self.current_piece.copy()
+        new_piece._shape = [
             [0] * len(self.current_piece) for _ in range(len(self.current_piece[0]))
         ]
         for i, row in enumerate(self.current_piece):
@@ -371,7 +407,7 @@ class PlayerControlledTetris(TetrisGame):
                 case keys.SPACE:
                     while self.can_place_piece(self.x, self.y + 1):
                         self.move_down()
-                    self.points += 100
+                    # self.points += 100
                     self.leniency_frame = False
                     self.move_down()
             while getkey(blocking=False):
@@ -403,3 +439,85 @@ class PlayerControlledTetris(TetrisGame):
             data["high_score"] = self.points
             with open("tetris_stats.json", "w") as f:
                 json.dump(data, f, indent=4)
+
+
+class RoguelikeTetris(PlayerControlledTetris):
+    def __init__(
+        self,
+        charList: str | list = "❈❉❊✲✼✱✽❋❃",
+        hasGhost: bool = True,
+        maxColour: int = 7,
+    ):
+        self.char_list = charList
+        self.has_ghost = hasGhost
+        self.max_colour = maxColour
+        self.full_piece_bag = pieces.copy() * 4
+        self.reset()
+
+    def reset(self):
+        self._piece_board: list[list[Piece | None]] = [[None] * 10 for _ in range(12)]
+        super().reset()
+
+    def get_piece(self) -> Piece:
+        if len(self.piece_bag) == 0:
+            self.piece_bag = [piece.copy() for piece in self.full_piece_bag]
+            random.shuffle(self.piece_bag)
+        return self.piece_bag.pop()
+
+    def lock_piece(self):
+        start_x, start_y = (
+            self.x - get_central_piece(self.current_piece)[0],
+            self.y - get_central_piece(self.current_piece)[1],
+        )
+        for y_offset, row in enumerate(self.current_piece):
+            for x_offset, char in enumerate(row):
+                if char != 0:
+                    if start_y + y_offset < 0:
+                        self.game_over_event.set()
+                    self.board[start_y + y_offset][start_x + x_offset] = (
+                        self.current_char
+                    )
+                    self._piece_board[start_y + y_offset][start_x + x_offset] = (
+                        self.current_piece
+                    )
+
+        self.points += self.current_piece.place(self.board)
+
+    def clean_rows(self):
+        row = len(self.board)
+        cleared_rows: list[int] = []
+        self.playing_event.clear()
+        while True:
+            row -= 1
+            if row < 0:
+                break
+            if all(char != "  " for char in self.board[row]):
+                points = 0
+                triggered_pieces = []
+                # self.board[row][0] = "━─"
+                # self.redraw_event.set()
+                for i in range(len(self.board[row])):
+                    time.sleep(0.05)
+                    piece = self._piece_board[row][i]
+                    if piece is not None and piece not in triggered_pieces:
+                        points += piece.clear_row()
+                        triggered_pieces.append(piece)
+                    if i != 0:
+                        self.board[row][i - 1] = "  "
+                    self.board[row][i] = "━─"
+                    self.redraw_event.set()
+                time.sleep(0.05)
+                self.board[row][-1] = "  "
+                self.redraw_event.set()
+                self.points += int(points * (1 + len(cleared_rows) * 0.25))
+                cleared_rows.append(row)
+                row = len(self.board)
+                continue
+        self._piece_board = [
+            row for i, row in enumerate(self._piece_board) if i not in cleared_rows
+        ]
+        self.board = [row for i, row in enumerate(self.board) if i not in cleared_rows]
+        for _ in range(len(cleared_rows)):
+            self.board.insert(0, ["  "] * len(self.board[0]))
+            self._piece_board.insert(0, [None] * len(self._piece_board[0]))
+        self.playing_event.set()
