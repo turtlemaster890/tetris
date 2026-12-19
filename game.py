@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import math
 import random
@@ -19,7 +21,14 @@ class Piece:
     def copy(self) -> Self:
         return copy(self)
 
-    def place(self, board: list[list[str]]) -> int:
+    def place(
+        self,
+        board: list[list[str]],
+        piece_board: list[list[Piece | None]],
+        x: int,
+        y: int,
+        redraw_event: Event,
+    ) -> int:
         return 100
 
     def clear_row(self) -> int:
@@ -41,6 +50,63 @@ class PausyPiece(Piece):
         return super().clear_row()
 
 
+class BombPiece(Piece):
+    def place(
+        self,
+        board: list[list[str]],
+        piece_board: list[list[Piece | None]],
+        x: int,
+        y: int,
+        redraw_event: Event,
+    ) -> int:
+        hit_positions: set[tuple[int, int]] = set()
+        x_start = x - get_central_piece(self)[0]
+        y_start = y - get_central_piece(self)[1]
+        piece_rows = list(self)
+        y_end = y_start + len(piece_rows)
+        x_end = x_start + (len(piece_rows[0]) if piece_rows else 0)
+
+        for y_offset, row in enumerate(piece_rows):
+            for x_offset, c in enumerate(row):
+                if c != 0:
+                    for blast_y in range(
+                        y_start + y_offset - 1, y_start + y_offset + 2
+                    ):
+                        if 0 <= blast_y < len(board):
+                            for column in range(
+                                x_start + x_offset - 1, x_start + x_offset + 2
+                            ):
+                                if (
+                                    0 <= column < len(board[blast_y])
+                                    and (column, blast_y) not in hit_positions
+                                ):
+                                    hit_positions.add((column, blast_y))
+                                    board[blast_y][column] = "🔥"
+                                    piece_board[blast_y][column] = None
+                                    redraw_event.set()
+                                    in_piece = (
+                                        x_start <= column < x_end
+                                        and y_start <= blast_y < y_end
+                                        and piece_rows[blast_y - y_start][
+                                            column - x_start
+                                        ]
+                                        != 0
+                                    )
+                                    if not in_piece:
+                                        time.sleep(0.1)
+
+        time.sleep(0.5)
+        # for row in range(y - 1, y + 2):
+        #     if 0 <= row < len(board):
+        #         for column in range(x - 1, x + 2):
+        #             if 0 <= column < len(board[row]):
+        #                 board[row][column] = "  "
+        for hit_x, hit_y in hit_positions:
+            board[hit_y][hit_x] = "  "
+        redraw_event.set()
+        return 0
+
+
 pieces: list[Piece] = [
     Piece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
     Piece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
@@ -48,7 +114,8 @@ pieces: list[Piece] = [
     Piece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
     PausyPiece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
     Piece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
-    Piece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
+    BombPiece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
+    # BombPiece([[0, 0, 0], [0, 1, 0], [0, 0, 0]]),
 ]
 
 kicks: dict[int, dict[int, list[tuple[int, int]]]] = {
@@ -212,6 +279,7 @@ class TetrisGame:
                 if char != 0:
                     if start_y + y_offset < 0:
                         self.game_over_event.set()
+                        return
                     self.board[start_y + y_offset][start_x + x_offset] = (
                         self.current_char
                     )
@@ -465,6 +533,7 @@ class RoguelikeTetris(PlayerControlledTetris):
         return self.piece_bag.pop()
 
     def lock_piece(self):
+        self.playing_event.clear()
         start_x, start_y = (
             self.x - get_central_piece(self.current_piece)[0],
             self.y - get_central_piece(self.current_piece)[1],
@@ -474,6 +543,7 @@ class RoguelikeTetris(PlayerControlledTetris):
                 if char != 0:
                     if start_y + y_offset < 0:
                         self.game_over_event.set()
+                        return
                     self.board[start_y + y_offset][start_x + x_offset] = (
                         self.current_char
                     )
@@ -481,7 +551,10 @@ class RoguelikeTetris(PlayerControlledTetris):
                         self.current_piece
                     )
 
-        self.points += self.current_piece.place(self.board)
+        self.points += self.current_piece.place(
+            self.board, self._piece_board, self.x, self.y, self.redraw_event
+        )
+        self.playing_event.set()
 
     def clean_rows(self):
         row = len(self.board)
