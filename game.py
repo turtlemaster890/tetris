@@ -23,8 +23,7 @@ class Piece:
 
     def place(
         self,
-        board: list[list[str]],
-        piece_board: list[list[Piece | None]],
+        game: RoguelikeTetris,
         x: int,
         y: int,
         redraw_event: Event,
@@ -53,8 +52,7 @@ class PausyPiece(Piece):
 class BombPiece(Piece):
     def place(
         self,
-        board: list[list[str]],
-        piece_board: list[list[Piece | None]],
+        game: RoguelikeTetris,
         x: int,
         y: int,
         redraw_event: Event,
@@ -72,28 +70,28 @@ class BombPiece(Piece):
                     for blast_y in range(
                         y_start + y_offset - 1, y_start + y_offset + 2
                     ):
-                        if 0 <= blast_y < len(board):
+                        if 0 <= blast_y < len(game.board):
                             for column in range(
                                 x_start + x_offset - 1, x_start + x_offset + 2
                             ):
                                 if (
-                                    0 <= column < len(board[blast_y])
+                                    0 <= column < len(game.board[blast_y])
                                     and (column, blast_y) not in hit_positions
                                 ):
                                     hit_positions.add((column, blast_y))
-                                    board[blast_y][column] = "🔥"
-                                    piece_board[blast_y][column] = None
+                                    game.board[blast_y][column] = "🔥"
+                                    game._piece_board[blast_y][column] = None
                                     redraw_event.set()
-                                    in_piece = (
-                                        x_start <= column < x_end
-                                        and y_start <= blast_y < y_end
-                                        and piece_rows[blast_y - y_start][
-                                            column - x_start
-                                        ]
-                                        != 0
-                                    )
-                                    if not in_piece:
-                                        time.sleep(0.1)
+                                    # in_piece = (
+                                    #     x_start <= column < x_end
+                                    #     and y_start <= blast_y < y_end
+                                    #     and piece_rows[blast_y - y_start][
+                                    #         column - x_start
+                                    #     ]
+                                    #     != 0
+                                    # )
+                                    # if not in_piece:
+                                    time.sleep(0.1)
 
         time.sleep(0.5)
         # for row in range(y - 1, y + 2):
@@ -102,19 +100,58 @@ class BombPiece(Piece):
         #             if 0 <= column < len(board[row]):
         #                 board[row][column] = "  "
         for hit_x, hit_y in hit_positions:
-            board[hit_y][hit_x] = "  "
+            game.board[hit_y][hit_x] = "  "
         redraw_event.set()
         return 0
 
 
+class HeavyPiece(Piece):
+    def place(self, game: RoguelikeTetris, x: int, y: int, redraw_event: Event) -> int:
+        x_start = x - get_central_piece(self)[0]
+        y_start = y - get_central_piece(self)[1]
+
+        for y_offset, row in enumerate(self[::-1]):
+            y_offset = len(self) - y_offset - 1
+            for x_offset, c in enumerate(row):
+                if c != 0:
+                    current_y = y_start + y_offset
+                    while game.can_place_piece(x_start + x_offset, current_y + 1, [[1]]):
+                        current_y += 1
+                        game.board[current_y][x_start + x_offset] = game.board[current_y - 1][x_start + x_offset]
+                        game.board[current_y - 1][x_start + x_offset] = "  "
+                        redraw_event.set()
+                        time.sleep(0.1)
+                    if current_y != y_start + y_offset:
+                    #     game.board[current_y][x_start + x_offset] = game.board[y_start + y_offset][x_start + x_offset]
+                    #     game.board[y_start + y_offset][x_start + x_offset] = "  "
+                        game._piece_board[current_y][x_start + x_offset] = self
+                        game._piece_board[y_start + y_offset][x_start + x_offset] = None
+                    #     redraw_event.set()
+                    #     time.sleep(0.1)
+
+        return super().place(game, x, y, redraw_event)
+        
+
+
+# pieces: list[Piece] = [
+#     Piece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
+#     Piece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
+#     HeavyPiece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]]),
+#     Piece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
+#     PausyPiece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
+#     Piece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
+#     BombPiece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
+#     # BombPiece([[0, 0, 0], [0, 1, 0], [0, 0, 0]]),
+# ]
+
 pieces: list[Piece] = [
-    Piece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
-    Piece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
-    Piece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]]),
-    Piece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
-    PausyPiece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
-    Piece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
-    BombPiece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
+    HeavyPiece([[1, 1, 1], [1, 0, 0], [0, 0, 0]]),
+    HeavyPiece([[1, 1, 1], [0, 0, 1], [0, 0, 0]]),
+    HeavyPiece([[0, 0, 0, 0], [0, 1, 1, 0], [0, 1, 1, 0], [0, 0, 0, 0]]),
+    HeavyPiece([[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]]),
+    HeavyPiece([[0, 1, 0], [1, 1, 1], [0, 0, 0]]),
+    HeavyPiece([[1, 1, 0], [0, 1, 1], [0, 0, 0]]),
+    HeavyPiece([[0, 1, 1], [1, 1, 0], [0, 0, 0]]),
     # BombPiece([[0, 0, 0], [0, 1, 0], [0, 0, 0]]),
 ]
 
@@ -134,7 +171,7 @@ kicks: dict[int, dict[int, list[tuple[int, int]]]] = {
 }
 
 
-def get_central_piece(piece: Piece) -> tuple[int, int]:
+def get_central_piece(piece: Piece | list[list[int]]) -> tuple[int, int]:
     x = math.ceil(len(piece[0]) / 2) - 1
     y = math.ceil(len(piece) / 2) - 1
     return (x, y)
@@ -199,7 +236,7 @@ class TetrisGame:
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
 
-    def can_place_piece(self, x: int, y: int, piece: Piece | None = None) -> bool:
+    def can_place_piece(self, x: int, y: int, piece: Piece | list[list[int]] | None = None) -> bool:
         if piece is None:
             piece = self.current_piece
         start_x, start_y = (
@@ -392,13 +429,14 @@ class PlayerControlledTetris(TetrisGame):
                 self.x - get_central_piece(self.current_piece)[0],
                 self.y - get_central_piece(self.current_piece)[1],
             )
-            for y_offset, row in enumerate(self.current_piece):
-                for x_offset, char in enumerate(row):
-                    # print(start_x + x_offset, x, get_central_piece(current_piece))
-                    if char != 0 and start_y + y_offset >= 0:
-                        display_board[start_y + y_offset][start_x + x_offset] = (
-                            self.current_char
-                        )
+            if self.current_char != "  ":
+                for y_offset, row in enumerate(self.current_piece):
+                    for x_offset, char in enumerate(row):
+                        # print(start_x + x_offset, x, get_central_piece(current_piece))
+                        if char != 0 and start_y + y_offset >= 0:
+                            display_board[start_y + y_offset][start_x + x_offset] = (
+                                self.current_char
+                            )
 
             if self.has_ghost:
                 ghost_y = self.y
@@ -551,10 +589,36 @@ class RoguelikeTetris(PlayerControlledTetris):
                         self.current_piece
                     )
 
+        self.current_char = "  "
+
         self.points += self.current_piece.place(
-            self.board, self._piece_board, self.x, self.y, self.redraw_event
+            self, self.x, self.y, self.redraw_event
         )
         self.playing_event.set()
+
+    def can_place_piece(self, x: int, y: int, piece: Piece | list[list[int]] | None = None) -> bool:
+        if piece is None:
+            piece = self.current_piece
+        start_x, start_y = (
+            x - get_central_piece(piece)[0],
+            y - get_central_piece(piece)[1],
+        )
+        for offset_y, row in enumerate(piece):
+            for offset_x, char in enumerate(row):
+                if char != 0:
+                    if start_y + offset_y >= len(self._piece_board):
+                        return False
+                    #     return False
+                    if start_x + offset_x < 0:
+                        return False
+                    if start_x + offset_x >= len(self._piece_board[0]):
+                        return False
+                    if start_y + offset_y < 0:
+                        continue
+                    if self._piece_board[start_y + offset_y][start_x + offset_x] != None:
+                        return False
+
+        return True
 
     def clean_rows(self):
         row = len(self.board)
