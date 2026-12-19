@@ -1,2 +1,5 @@
 /__pycache__
 tetris_stats.json
+/build
+/dist
+/main.spec

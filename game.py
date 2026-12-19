@@ -23,12 +23,14 @@ class PieceModifier(ABC):
     ) -> int:
         return 100
 
-    def clear_row(self) -> int:
+    def clear_row(
+        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+    ) -> int:
         return 250
 
 
 class BombModifier(PieceModifier):
-    colour = 1
+    colour = 91
 
     def place(
         self,
@@ -71,7 +73,7 @@ class BombModifier(PieceModifier):
 
 
 class HeavyModifier(PieceModifier):
-    colour = 0
+    colour = 37
 
     def place(
         self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
@@ -105,6 +107,21 @@ class HeavyModifier(PieceModifier):
         return super().place(piece, game, x, y, redraw_event)
 
 
+class GhostModifier(PieceModifier):
+    colour = 96
+
+    def clear_row(
+        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+    ) -> int:
+        for i, row in enumerate(game._piece_board):
+            for j, p in enumerate(row):
+                if p == piece:
+                    game.board[i][j] = "  "
+                    game._piece_board[i][j] = None
+
+        return super().clear_row(piece, game, x, y, redraw_event)
+
+
 @dataclass
 class Piece:
     _shape: list[list[int]]
@@ -124,9 +141,11 @@ class Piece:
             return self._modifier.place(self, game, x, y, redraw_event)
         return 100
 
-    def clear_row(self) -> int:
+    def clear_row(
+        self, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+    ) -> int:
         if self._modifier:
-            return self._modifier.clear_row()
+            return self._modifier.clear_row(self, game, x, y, redraw_event)
         return 250
 
     def __getitem__(self, key):
@@ -289,20 +308,20 @@ class TetrisGame:
         if self.current_piece._modifier:
             colour = self.current_piece._modifier.colour
         else:
-            colour = 7
+            colour = 97
         self.current_char = (
             # f"\x1b[9{random.randint(0, self.max_colour)}m"
-            f"\x1b[9{colour}m" + random.choice(self.char_list) + "\x1b[0m"
+            f"\x1b[{colour}m" + random.choice(self.char_list) + "\x1b[0m"
         )
 
         self.next_piece = self.get_piece()
         if self.next_piece._modifier:
             colour = self.next_piece._modifier.colour
         else:
-            colour = 7
+            colour = 97
         self.next_char = (
             # f"\x1b[9{random.randint(0, self.max_colour)}m"
-            f"\x1b[9{colour}m" + random.choice(self.char_list) + "\x1b[0m"
+            f"\x1b[{colour}m" + random.choice(self.char_list) + "\x1b[0m"
         )
 
         self.redraw_event = Event()
@@ -428,10 +447,10 @@ class TetrisGame:
                 if self.next_piece._modifier:
                     colour = self.next_piece._modifier.colour
                 else:
-                    colour = 7
+                    colour = 97
                 self.next_char = (
                     # f"\x1b[9{random.randint(0, self.max_colour)}m"
-                    f"\x1b[9{colour}m" + random.choice(self.char_list) + "\x1b[0m"
+                    f"\x1b[{colour}m" + random.choice(self.char_list) + "\x1b[0m"
                 )
                 self.x, self.y = 4, 0
                 self.current_rotation = 0
@@ -658,7 +677,7 @@ class RoguelikeTetris(PlayerControlledTetris):
             self.piece_bag = [piece.copy() for piece in self.full_piece_bag]
             for piece in self.piece_bag:
                 if random.random() <= 0.25:
-                    piece._modifier = random.choice([HeavyModifier, BombModifier])()
+                    piece._modifier = random.choice([HeavyModifier, BombModifier, GhostModifier])()
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
 
@@ -732,7 +751,7 @@ class RoguelikeTetris(PlayerControlledTetris):
                     time.sleep(0.05)
                     piece = self._piece_board[row][i]
                     if piece is not None and piece not in triggered_pieces:
-                        points += piece.clear_row()
+                        points += piece.clear_row(self, i, row, self.redraw_event)
                         triggered_pieces.append(piece)
                     if i != 0:
                         self.board[row][i - 1] = "  "
