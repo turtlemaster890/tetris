@@ -122,6 +122,47 @@ class GhostModifier(PieceModifier):
         return super().clear_row(piece, game, x, y, redraw_event)
 
 
+class RotModifier(PieceModifier):
+    colour = 33
+
+    def clear_row(
+        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+    ) -> int:
+        # x_start = x - get_central_piece(piece)[0]
+        # y_start = y - get_central_piece(piece)[1]
+
+        # for y_offset, row in enumerate(piece):
+        #     for x_offset, c in enumerate(row):
+        #         if c != 0:
+        #             for new_y in range(y_start + y_offset - 1, y_start + y_offset + 2):
+        #                 if 0 <= new_y < len(game._piece_board):
+        #                     for new_x in range(
+        #                         x_start + x_offset - 1, x_start + x_offset + 2
+        #                     ):
+        #                         if (
+        #                             0 <= new_x < len(game._piece_board[new_y])
+        #                             and game._piece_board[new_y][new_x] is not None
+        #                         ):
+        #                             game._piece_board[new_y][new_x] = piece
+        #                             game.board[new_y][new_x] = game.board[y][x]
+
+        for new_y in range(y - 1, y + 2):
+            if 0 <= new_y < len(game._piece_board):
+                for new_x in range(
+                    x - 1, x + 2
+                ):
+                    if (
+                        0 <= new_x < len(game._piece_board[new_y])
+                        and game._piece_board[new_y][new_x] is not None
+                    ):
+                        game._piece_board[new_y][new_x] = piece
+                        game.board[new_y][new_x] = game.board[y][x]
+
+        redraw_event.set()
+
+        return super().clear_row(piece, game, x, y, redraw_event)
+
+
 @dataclass
 class Piece:
     _shape: list[list[int]]
@@ -677,7 +718,9 @@ class RoguelikeTetris(PlayerControlledTetris):
             self.piece_bag = [piece.copy() for piece in self.full_piece_bag]
             for piece in self.piece_bag:
                 if random.random() <= 0.25:
-                    piece._modifier = random.choice([HeavyModifier, BombModifier, GhostModifier])()
+                    piece._modifier = random.choice(
+                        [HeavyModifier, BombModifier, GhostModifier, RotModifier]
+                    )()
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
 
@@ -738,21 +781,22 @@ class RoguelikeTetris(PlayerControlledTetris):
         row = len(self.board)
         cleared_rows: list[int] = []
         self.playing_event.clear()
-        while True:
-            row -= 1
-            if row < 0:
-                break
+        for row in range(len(self.board) - 1, -1, -1):
+            # row -= 1
+            # if row < 0:
+            #     break
             if all(char != "  " for char in self.board[row]):
                 points = 0
-                triggered_pieces = []
+                # triggered_pieces = []
                 # self.board[row][0] = "━─"
                 # self.redraw_event.set()
                 for i in range(len(self.board[row])):
                     time.sleep(0.05)
                     piece = self._piece_board[row][i]
-                    if piece is not None and piece not in triggered_pieces:
+                    # if piece is not None and piece not in triggered_pieces:
+                    if piece is not None:
                         points += piece.clear_row(self, i, row, self.redraw_event)
-                        triggered_pieces.append(piece)
+                        # triggered_pieces.append(piece)
                     if i != 0:
                         self.board[row][i - 1] = "  "
                     self.board[row][i] = "━─"
@@ -762,8 +806,8 @@ class RoguelikeTetris(PlayerControlledTetris):
                 self.redraw_event.set()
                 self.points += int(points * (1 + len(cleared_rows) * 0.25))
                 cleared_rows.append(row)
-                row = len(self.board)
-                continue
+                # row = len(self.board)
+                # continue
         self._piece_board = [
             row for i, row in enumerate(self._piece_board) if i not in cleared_rows
         ]
