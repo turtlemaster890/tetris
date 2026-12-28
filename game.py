@@ -15,18 +15,107 @@ from getkey import getkey, keys
 from display import show_game
 
 
+class Cogg(ABC):
+    @property
+    def display(self) -> str:
+        ...
+
+    def place(
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
+    ):
+        return current_score
+
+    def clear_row(
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
+    ) -> int:
+        return current_score
+
+
+class CompoundCogg(Cogg):
+    @property
+    def display(self) -> str:
+        if self._d is None:
+            return "Compound"
+        if self._d_timestamp + self._d_length < time.time():
+            self._d = None
+            return "Compound"
+        return self._d
+    def __init__(self) -> None:
+        self.piece_points: dict[int, int] = {}
+        self._d: str | None = None
+        self._d_timestamp: float = -1
+        self._d_length: float = 0
+
+    def place(
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
+    ):
+        return super().place(piece, game, x, y, redraw_event, current_score)
+
+    def clear_row(
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
+    ) -> int:
+        if id(piece) not in self.piece_points:
+            self.piece_points[id(piece)] = 0
+        else:
+            self.piece_points[id(piece)] += 5
+
+        self._d = f"+{self.piece_points[id(piece)]}"
+        self._d_timestamp = time.time()
+        self._d_length = 0.5
+
+        redraw_event.set()
+        time.sleep(0.1)
+        return current_score + self.piece_points[id(piece)]
+
+
 class PieceModifier(ABC):
     colour: int
 
     def place(
-        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
     ) -> int:
-        return 100
+        return current_score + 100
 
     def clear_row(
-        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
     ) -> int:
-        return 250
+        return current_score + 250
 
 
 class BombModifier(PieceModifier):
@@ -39,6 +128,7 @@ class BombModifier(PieceModifier):
         x: int,
         y: int,
         redraw_event: Event,
+        current_score: int,
     ) -> int:
         hit_positions: set[tuple[int, int]] = set()
         x_start = x - get_central_piece(piece)[0]
@@ -69,14 +159,20 @@ class BombModifier(PieceModifier):
         for hit_x, hit_y in hit_positions:
             game.board[hit_y][hit_x] = "  "
         redraw_event.set()
-        return 0
+        return current_score
 
 
 class HeavyModifier(PieceModifier):
     colour = 37
 
     def place(
-        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
     ) -> int:
         x_start = x - get_central_piece(piece)[0]
         y_start = y - get_central_piece(piece)[1]
@@ -104,14 +200,20 @@ class HeavyModifier(PieceModifier):
                     #     redraw_event.set()
                     #     time.sleep(0.1)
 
-        return super().place(piece, game, x, y, redraw_event)
+        return super().place(piece, game, x, y, redraw_event, current_score)
 
 
 class GhostModifier(PieceModifier):
     colour = 96
 
     def clear_row(
-        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
     ) -> int:
         for i, row in enumerate(game._piece_board):
             for j, p in enumerate(row):
@@ -119,14 +221,20 @@ class GhostModifier(PieceModifier):
                     game.board[i][j] = "  "
                     game._piece_board[i][j] = None
 
-        return super().clear_row(piece, game, x, y, redraw_event)
+        return super().clear_row(piece, game, x, y, redraw_event, current_score)
 
 
 class RotModifier(PieceModifier):
     colour = 33
 
     def clear_row(
-        self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
     ) -> int:
         # x_start = x - get_central_piece(piece)[0]
         # y_start = y - get_central_piece(piece)[1]
@@ -148,9 +256,7 @@ class RotModifier(PieceModifier):
 
         for new_y in range(y - 1, y + 2):
             if 0 <= new_y < len(game._piece_board):
-                for new_x in range(
-                    x - 1, x + 2
-                ):
+                for new_x in range(x - 1, x + 2):
                     if (
                         0 <= new_x < len(game._piece_board[new_y])
                         and game._piece_board[new_y][new_x] is not None
@@ -160,7 +266,7 @@ class RotModifier(PieceModifier):
 
         redraw_event.set()
 
-        return super().clear_row(piece, game, x, y, redraw_event)
+        return super().clear_row(piece, game, x, y, redraw_event, current_score)
 
 
 @dataclass
@@ -177,17 +283,25 @@ class Piece:
         x: int,
         y: int,
         redraw_event: Event,
+        current_score: int,
     ) -> int:
         if self._modifier:
-            return self._modifier.place(self, game, x, y, redraw_event)
-        return 100
+            return self._modifier.place(self, game, x, y, redraw_event, current_score)
+        return current_score + 100
 
     def clear_row(
-        self, game: RoguelikeTetris, x: int, y: int, redraw_event: Event
+        self,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
     ) -> int:
         if self._modifier:
-            return self._modifier.clear_row(self, game, x, y, redraw_event)
-        return 250
+            return self._modifier.clear_row(
+                self, game, x, y, redraw_event, current_score
+            )
+        return current_score + 250
 
     def __getitem__(self, key):
         return self._shape[key]
@@ -707,11 +821,97 @@ class RoguelikeTetris(PlayerControlledTetris):
         self.has_ghost = hasGhost
         self.max_colour = maxColour
         self.full_piece_bag = pieces.copy() * 4
+        self.selected_cogg: int = 0
         self.reset()
 
     def reset(self):
         self._piece_board: list[list[Piece | None]] = [[None] * 10 for _ in range(12)]
+        self.coggs: list[Cogg] = [CompoundCogg()]
+        # self.coggs: list[Cogg] = []
         super().reset()
+
+    def display(self):
+        while True:
+            if self.game_over_event.is_set():
+                break
+            print("\x1bc")
+            display_board = [line.copy() for line in self.board]
+            start_x, start_y = (
+                self.x - get_central_piece(self.current_piece)[0],
+                self.y - get_central_piece(self.current_piece)[1],
+            )
+            if self.current_char != "  ":
+                for y_offset, row in enumerate(self.current_piece):
+                    for x_offset, char in enumerate(row):
+                        # print(start_x + x_offset, x, get_central_piece(current_piece))
+                        if char != 0 and start_y + y_offset >= 0:
+                            display_board[start_y + y_offset][start_x + x_offset] = (
+                                self.current_char
+                            )
+
+            if self.has_ghost:
+                ghost_y = self.y
+                while self.can_place_piece(self.x, ghost_y + 1):
+                    ghost_y += 1
+
+                if ghost_y != self.y:
+                    start_x, start_y = (
+                        self.x - get_central_piece(self.current_piece)[0],
+                        ghost_y - get_central_piece(self.current_piece)[1],
+                    )
+                    for y_offset, row in enumerate(self.current_piece):
+                        for x_offset, char in enumerate(row):
+                            if (
+                                char != 0
+                                and start_y + y_offset >= 0
+                                and display_board[start_y + y_offset][
+                                    start_x + x_offset
+                                ]
+                                == "  "
+                            ):
+                                display_board[start_y + y_offset][
+                                    start_x + x_offset
+                                ] = "\x1b[2m" + self.current_char
+
+            # score_text = f"SCORE: {points:5d}"
+            box_text = [
+                "SCORE:      ",
+                f"{self.points:5d}".ljust(12),
+                "HIGH SCORE: ",
+                f"{self.high_score:5d}".ljust(12),
+            ] + [" " * 12]
+
+            next_piece_text: list[str] = []
+            x_offset = get_central_piece(self.next_piece)[0]
+            for row in self.next_piece:
+                next_piece_text.append(
+                    "".join(
+                        self.next_char if c != 0 else "  "
+                        for c in [0] * math.ceil((6 - len(row)) / 2)
+                        + row
+                        + [0] * ((6 - len(row)) // 2)
+                    )
+                )
+            for _ in range(5 - len(next_piece_text)):
+                next_piece_text.append(" " * 12)
+
+            cogg_display: list[str] = ["" for _ in range(2)]
+            for i, cogg in enumerate(self.coggs):
+                if i == self.selected_cogg:
+                    cogg_display[0] += f"\x1b[7;39;103m{cogg.display[:4].ljust(4)}\x1b[0;39;49m "
+                    cogg_display[1] += f"\x1b[7;39;103m{cogg.display[4:8].ljust(4)}\x1b[0;39;49m "
+                else:
+                    cogg_display[0] += f"\x1b[0;39;103m{cogg.display[:4].ljust(4)}\x1b[0;39;49m "
+                    cogg_display[1] += f"\x1b[0;39;103m{cogg.display[4:8].ljust(4)}\x1b[0;39;49m "
+
+            extra = 36 - (5 * len(self.coggs))
+            cogg_display[0] += " " * extra
+            cogg_display[1] += " " * extra
+
+            show_game(display_board, top=next_piece_text, bottom=box_text, header = cogg_display)
+            # time.sleep(0.2)
+            self.redraw_event.clear()
+            self.redraw_event.wait()
 
     def get_piece(self) -> Piece:
         if len(self.piece_bag) == 0:
@@ -745,8 +945,17 @@ class RoguelikeTetris(PlayerControlledTetris):
 
         self.current_char = "  "
 
-        self.points += self.current_piece.place(self, self.x, self.y, self.redraw_event)
+        p = self.current_piece.place(
+            self, self.x, self.y, self.redraw_event, current_score=self.points
+        )
+        for cogg in self.coggs:
+            p = cogg.place(
+                self.current_piece, self, self.x, self.y, self.redraw_event, p
+            )
+        self.points = p
+        # s = self.current_piece.place(self, self.x, self.y, self.redraw_event, current_score)
         self.playing_event.set()
+        # return s
 
     def can_place_piece(
         self, x: int, y: int, piece: Piece | list[list[int]] | None = None
@@ -795,7 +1004,13 @@ class RoguelikeTetris(PlayerControlledTetris):
                     piece = self._piece_board[row][i]
                     # if piece is not None and piece not in triggered_pieces:
                     if piece is not None:
-                        points += piece.clear_row(self, i, row, self.redraw_event)
+                        points = piece.clear_row(
+                            self, i, row, self.redraw_event, points
+                        )
+                        for cogg in self.coggs:
+                            points = cogg.clear_row(
+                                piece, self, i, row, self.redraw_event, points
+                            )
                         # triggered_pieces.append(piece)
                     if i != 0:
                         self.board[row][i - 1] = "  "
