@@ -42,6 +42,12 @@ class Cogg(ABC):
     ) -> int:
         return current_score
 
+    def finish_clear_row(
+        self, game: RoguelikeTetris,
+        redraw_event: Event, current_score: int
+    ):
+        return current_score
+
 
 class CompoundCogg(Cogg):
     @property
@@ -90,6 +96,24 @@ class CompoundCogg(Cogg):
         redraw_event.set()
         time.sleep(0.1)
         return current_score + self.piece_points[id(piece)]
+
+class FlywheelCogg(Cogg):
+    @property
+    def display(self) -> str:
+        return f"Fly +{self.momentum}"
+
+    def __init__(self) -> None:
+        self.momentum = 10
+
+    def finish_clear_row(self, game: RoguelikeTetris, redraw_event: Event, current_score: int):
+        m = self.momentum
+        self.momentum = 10
+        time.sleep(0.1)
+        return current_score + m
+
+    def place(self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event, current_score: int):
+        self.momentum = int(self.momentum * 1.5)
+        return super().place(piece, game, x, y, redraw_event, current_score) 
 
 
 class PieceModifier(ABC):
@@ -826,7 +850,7 @@ class RoguelikeTetris(PlayerControlledTetris):
 
     def reset(self):
         self._piece_board: list[list[Piece | None]] = [[None] * 10 for _ in range(12)]
-        self.coggs: list[Cogg] = [CompoundCogg()]
+        self.coggs: list[Cogg] = [CompoundCogg(), FlywheelCogg()]
         # self.coggs: list[Cogg] = []
         super().reset()
 
@@ -1012,12 +1036,15 @@ class RoguelikeTetris(PlayerControlledTetris):
                                 piece, self, i, row, self.redraw_event, points
                             )
                         # triggered_pieces.append(piece)
+                        self._piece_board[row][i] = None
                     if i != 0:
                         self.board[row][i - 1] = "  "
                     self.board[row][i] = "━─"
                     self.redraw_event.set()
                 time.sleep(0.05)
                 self.board[row][-1] = "  "
+                for cogg in self.coggs:
+                    cogg.finish_clear_row(self, self.redraw_event, points)
                 self.redraw_event.set()
                 self.points += int(points * (1 + len(cleared_rows) * 0.25))
                 cleared_rows.append(row)
