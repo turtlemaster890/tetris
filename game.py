@@ -5,11 +5,12 @@ import math
 import random
 import time
 from abc import ABC
+from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass
 from threading import Event, Thread
 from types import MethodType
-from typing import Any, Callable, Self
+from typing import Any, Self
 
 from getkey import getkey, keys
 
@@ -18,8 +19,7 @@ from display import show_game
 
 class Cogg(ABC):
     @property
-    def display(self) -> str:
-        ...
+    def display(self) -> str: ...
 
     def place(
         self,
@@ -44,8 +44,7 @@ class Cogg(ABC):
         return current_score
 
     def finish_clear_row(
-        self, game: RoguelikeTetris,
-        redraw_event: Event, current_score: int
+        self, game: RoguelikeTetris, redraw_event: Event, current_score: int
     ):
         return current_score
 
@@ -55,13 +54,26 @@ class Cogg(ABC):
     def on_remove(self, game: RoguelikeTetris):
         pass
 
+class LeapCogg(Cogg):
+    @property
+    def display(self) -> str:
+        return "Leap"
+
+    def is_cleared_row(self, game: RoguelikeTetris, row: list[str]):
+        return sum(1 for char in row if char != "  ") >= len(row) - 1
+
+    def on_gain(self, game: RoguelikeTetris):
+        func = MethodType(self.is_cleared_row, game)
+        self.prev_func = game.is_cleared_row
+        game.is_cleared_row = func
+
+    def on_remove(self, game: RoguelikeTetris):
+        game.is_cleared_row = self.prev_func
+
 class FractureCogg(Cogg):
     @property
     def display(self) -> str:
         return "Fracture"
-
-    def __init__(self) -> None:
-        self.prev_func: Callable
 
     def clean_rows(self, game: RoguelikeTetris):
         cleared_positions: list[tuple[int, int]] = []
@@ -72,7 +84,12 @@ class FractureCogg(Cogg):
                 # row -= 1
                 # if row < 0:
                 #     break
-                if all(char != "  " for char in game.board[row][half * len(game.board[row]) // 2 : (half + 1) * len(game.board[row]) // 2]):
+                if game.is_cleared_row(game.board[row][
+                        half * len(game.board[row]) // 2 : (half + 1)
+                        * len(game.board[row])
+                        // 2
+                    ]
+                ):
                     points = 0
                     # triggered_pieces = []
                     # self.board[row][0] = "━─"
@@ -142,6 +159,7 @@ class CompoundCogg(Cogg):
             self._d = None
             return "Compound"
         return self._d
+
     def __init__(self) -> None:
         self.piece_points: dict[int, int] = {}
         self._d: str | None = None
@@ -181,6 +199,7 @@ class CompoundCogg(Cogg):
         time.sleep(0.1)
         return current_score + self.piece_points[id(piece)]
 
+
 class FlywheelCogg(Cogg):
     @property
     def display(self) -> str:
@@ -189,15 +208,25 @@ class FlywheelCogg(Cogg):
     def __init__(self) -> None:
         self.momentum = 10
 
-    def finish_clear_row(self, game: RoguelikeTetris, redraw_event: Event, current_score: int):
+    def finish_clear_row(
+        self, game: RoguelikeTetris, redraw_event: Event, current_score: int
+    ):
         m = self.momentum
         self.momentum = 10
         time.sleep(0.1)
         return current_score + m
 
-    def place(self, piece: Piece, game: RoguelikeTetris, x: int, y: int, redraw_event: Event, current_score: int):
+    def place(
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
+    ):
         self.momentum = int(self.momentum * 1.5)
-        return super().place(piece, game, x, y, redraw_event, current_score) 
+        return super().place(piece, game, x, y, redraw_event, current_score)
 
 
 class PieceModifier(ABC):
@@ -938,7 +967,8 @@ class RoguelikeTetris(PlayerControlledTetris):
         # self.coggs: list[Cogg] = [CompoundCogg(), FlywheelCogg(), FractureCogg()]
         # self.coggs: list[Cogg] = []
         self.coggs = []
-        self.add_cogg(FractureCogg())
+        # self.add_cogg(FractureCogg())
+        self.add_cogg(LeapCogg())
         super().reset()
 
     def add_cogg(self, cogg: Cogg):
@@ -1017,17 +1047,27 @@ class RoguelikeTetris(PlayerControlledTetris):
             cogg_display: list[str] = ["" for _ in range(2)]
             for i, cogg in enumerate(self.coggs):
                 if i == self.selected_cogg:
-                    cogg_display[0] += f"\x1b[7;39;103m{cogg.display[:4].ljust(4)}\x1b[0;39;49m "
-                    cogg_display[1] += f"\x1b[7;39;103m{cogg.display[4:8].ljust(4)}\x1b[0;39;49m "
+                    cogg_display[0] += (
+                        f"\x1b[7;39;103m{cogg.display[:4].ljust(4)}\x1b[0;39;49m "
+                    )
+                    cogg_display[1] += (
+                        f"\x1b[7;39;103m{cogg.display[4:8].ljust(4)}\x1b[0;39;49m "
+                    )
                 else:
-                    cogg_display[0] += f"\x1b[0;39;103m{cogg.display[:4].ljust(4)}\x1b[0;39;49m "
-                    cogg_display[1] += f"\x1b[0;39;103m{cogg.display[4:8].ljust(4)}\x1b[0;39;49m "
+                    cogg_display[0] += (
+                        f"\x1b[0;39;103m{cogg.display[:4].ljust(4)}\x1b[0;39;49m "
+                    )
+                    cogg_display[1] += (
+                        f"\x1b[0;39;103m{cogg.display[4:8].ljust(4)}\x1b[0;39;49m "
+                    )
 
             extra = 36 - (5 * len(self.coggs))
             cogg_display[0] += " " * extra
             cogg_display[1] += " " * extra
 
-            show_game(display_board, top=next_piece_text, bottom=box_text, header = cogg_display)
+            show_game(
+                display_board, top=next_piece_text, bottom=box_text, header=cogg_display
+            )
             # time.sleep(0.2)
             self.redraw_event.clear()
             self.redraw_event.wait()
@@ -1105,6 +1145,9 @@ class RoguelikeTetris(PlayerControlledTetris):
 
         return True
 
+    def is_cleared_row(self, row: list[str]):
+        return all(char != "  " for char in row)
+
     def clean_rows(self):
         row = len(self.board)
         cleared_rows: list[int] = []
@@ -1113,7 +1156,7 @@ class RoguelikeTetris(PlayerControlledTetris):
             # row -= 1
             # if row < 0:
             #     break
-            if all(char != "  " for char in self.board[row]):
+            if self.is_cleared_row(self.board[row]):
                 points = 0
                 # triggered_pieces = []
                 # self.board[row][0] = "━─"
