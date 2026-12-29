@@ -13,7 +13,7 @@ from typing import Any, Self
 
 from getkey import getkey, keys
 
-from display import show_game
+from display import show_game, show_game_adaptive
 
 
 class Cogg(ABC):
@@ -60,6 +60,18 @@ class Cogg(ABC):
     def on_remove(self, game: RoguelikeTetris):
         pass
 
+class RowCogg(Cogg):
+    description = "Adds another row"
+
+    display = "Row"
+
+    def on_gain(self, game: RoguelikeTetris):
+        game.board.insert(0, ["  "] * len(game.board[0]))
+        game._piece_board.insert(0, [None] * len(game._piece_board[0]))
+
+    def on_remove(self, game: RoguelikeTetris):
+        del game.board[0]
+        del game._piece_board[0]
 
 class ShiftCogg(Cogg):
     description = "Shifts odd rows left a tile on place"
@@ -977,9 +989,9 @@ class PlayerControlledTetris(TetrisGame):
         display_thread = Thread(target=self.display, daemon=True)
         grav_thread = Thread(target=self.grav_loop, daemon=True)
         input_thread = Thread(target=self.input_loop, daemon=True)
-        input_thread.start()
         grav_thread.start()
-        display_thread.run()
+        display_thread.start()
+        input_thread.run()
 
         if self.points > self.high_score:
             try:
@@ -1014,8 +1026,9 @@ class RoguelikeTetris(PlayerControlledTetris):
         self.coggs = []
         # self.add_cogg(FractureCogg())
         # self.add_cogg(LeapCogg())
-        self.add_cogg(ShiftCogg())
         super().reset()
+        self.add_cogg(ShiftCogg())
+        self.add_cogg(RowCogg())
 
     def add_cogg(self, cogg: Cogg):
         self.coggs.append(cogg)
@@ -1087,7 +1100,7 @@ class RoguelikeTetris(PlayerControlledTetris):
                         + [0] * ((6 - len(row)) // 2)
                     )
                 )
-            for _ in range(5 - len(next_piece_text)):
+            for _ in range(4 - len(next_piece_text)):
                 next_piece_text.append(" " * 12)
 
             cogg_display: list[str] = ["" for _ in range(2)]
@@ -1111,7 +1124,10 @@ class RoguelikeTetris(PlayerControlledTetris):
             cogg_display[0] += " " * extra
             cogg_display[1] += " " * extra
 
-            show_game(
+            # show_game(
+            #     display_board, top=next_piece_text, bottom=box_text, header=cogg_display
+            # )
+            show_game_adaptive(
                 display_board, top=next_piece_text, bottom=box_text, header=cogg_display
             )
             # time.sleep(0.2)
