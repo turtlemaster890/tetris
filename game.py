@@ -5,7 +5,6 @@ import math
 import random
 import time
 from abc import ABC
-from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass
 from threading import Event, Thread
@@ -18,8 +17,12 @@ from display import show_game
 
 
 class Cogg(ABC):
-    @property
-    def display(self) -> str: ...
+    description: str
+
+    # @property
+    # def display(self) -> str: ...
+
+    display: property | str
 
     def place(
         self,
@@ -32,11 +35,7 @@ class Cogg(ABC):
     ):
         return current_score
 
-    def post_place(
-        self,
-        game: RoguelikeTetris,
-        redraw_event: Event
-    ):
+    def post_place(self, game: RoguelikeTetris, redraw_event: Event):
         pass
 
     def clear_row(
@@ -61,10 +60,15 @@ class Cogg(ABC):
     def on_remove(self, game: RoguelikeTetris):
         pass
 
+
 class ShiftCogg(Cogg):
-    @property
-    def display(self) -> str:
-        return "Shift"
+    description = "Shifts odd rows left a tile on place"
+
+    # @property
+    # def display(self) -> str:
+    #     return "Shift"
+
+    display = "Shift"
 
     def post_place(self, game: RoguelikeTetris, redraw_event: Event):
         time.sleep(0.1)
@@ -84,10 +88,15 @@ class ShiftCogg(Cogg):
             piece_row[-1] = start_piece
             redraw_event.set()
 
+
 class LeapCogg(Cogg):
-    @property
-    def display(self) -> str:
-        return "Leap"
+    description = "Rows can clear with 1 gap"
+
+    # @property
+    # def display(self) -> str:
+    #     return "Leap"
+
+    display = "Leap"
 
     def is_cleared_row(self, game: RoguelikeTetris, row: list[str]):
         return sum(1 for char in row if char != "  ") >= len(row) - 1
@@ -100,10 +109,11 @@ class LeapCogg(Cogg):
     def on_remove(self, game: RoguelikeTetris):
         game.is_cleared_row = self.prev_func
 
+
 class FractureCogg(Cogg):
-    @property
-    def display(self) -> str:
-        return "Fracture"
+    description = "Each half of the board clears individually"
+
+    display = "Fracture"
 
     def clean_rows(self, game: RoguelikeTetris):
         cleared_positions: list[tuple[int, int]] = []
@@ -114,7 +124,8 @@ class FractureCogg(Cogg):
                 # row -= 1
                 # if row < 0:
                 #     break
-                if game.is_cleared_row(game.board[row][
+                if game.is_cleared_row(
+                    game.board[row][
                         half * len(game.board[row]) // 2 : (half + 1)
                         * len(game.board[row])
                         // 2
@@ -181,6 +192,8 @@ class FractureCogg(Cogg):
 
 
 class CompoundCogg(Cogg):
+    description = "Each tile of the same piece cleared gives more points"
+
     @property
     def display(self) -> str:
         if self._d is None:
@@ -231,6 +244,8 @@ class CompoundCogg(Cogg):
 
 
 class FlywheelCogg(Cogg):
+    description = "Builds up points on place and releases them on clear"
+
     @property
     def display(self) -> str:
         return f"Fly +{self.momentum}"
@@ -962,9 +977,9 @@ class PlayerControlledTetris(TetrisGame):
         display_thread = Thread(target=self.display, daemon=True)
         grav_thread = Thread(target=self.grav_loop, daemon=True)
         input_thread = Thread(target=self.input_loop, daemon=True)
-        display_thread.start()
+        input_thread.start()
         grav_thread.start()
-        input_thread.run()
+        display_thread.run()
 
         if self.points > self.high_score:
             try:
@@ -1227,7 +1242,6 @@ class RoguelikeTetris(PlayerControlledTetris):
             self.board.insert(0, ["  "] * len(self.board[0]))
             self._piece_board.insert(0, [None] * len(self._piece_board[0]))
         self.playing_event.set()
-
 
     def move_down(self):
         if not self.can_place_piece(self.x, self.y + 1):
