@@ -32,6 +32,13 @@ class Cogg(ABC):
     ):
         return current_score
 
+    def post_place(
+        self,
+        game: RoguelikeTetris,
+        redraw_event: Event
+    ):
+        pass
+
     def clear_row(
         self,
         piece: Piece,
@@ -53,6 +60,29 @@ class Cogg(ABC):
 
     def on_remove(self, game: RoguelikeTetris):
         pass
+
+class ShiftCogg(Cogg):
+    @property
+    def display(self) -> str:
+        return "Shift"
+
+    def post_place(self, game: RoguelikeTetris, redraw_event: Event):
+        time.sleep(0.1)
+        for i, (row, piece_row) in enumerate(zip(game.board, game._piece_board)):
+            if i % 2:
+                continue
+            if all(c == "  " for c in row):
+                continue
+            time.sleep(0.1)
+            start = row[0]
+            start_piece = piece_row[0]
+
+            for j in range(len(row) - 1):
+                row[j] = row[j + 1]
+                piece_row[j] = piece_row[j + 1]
+            row[-1] = start
+            piece_row[-1] = start_piece
+            redraw_event.set()
 
 class LeapCogg(Cogg):
     @property
@@ -968,7 +998,8 @@ class RoguelikeTetris(PlayerControlledTetris):
         # self.coggs: list[Cogg] = []
         self.coggs = []
         # self.add_cogg(FractureCogg())
-        self.add_cogg(LeapCogg())
+        # self.add_cogg(LeapCogg())
+        self.add_cogg(ShiftCogg())
         super().reset()
 
     def add_cogg(self, cogg: Cogg):
@@ -1196,3 +1227,45 @@ class RoguelikeTetris(PlayerControlledTetris):
             self.board.insert(0, ["  "] * len(self.board[0]))
             self._piece_board.insert(0, [None] * len(self._piece_board[0]))
         self.playing_event.set()
+
+
+    def move_down(self):
+        if not self.can_place_piece(self.x, self.y + 1):
+            if self.leniency_frame:
+                self.leniency_frame = False
+            else:
+                if not self.can_place_piece(self.x, self.y):
+                    self.game_over_event.set()
+                self.leniency_frame = True
+
+                self.lock_piece()
+
+                self.redraw_event.set()
+
+                self.current_piece = self.next_piece
+                self.next_piece = self.get_piece()
+                self.current_char = self.next_char
+                if self.next_piece._modifier:
+                    colour = self.next_piece._modifier.colour
+                else:
+                    colour = 97
+                self.next_char = (
+                    # f"\x1b[9{random.randint(0, self.max_colour)}m"
+                    f"\x1b[{colour}m" + random.choice(self.char_list) + "\x1b[0m"
+                )
+                self.x, self.y = 4, 0
+                self.current_rotation = 0
+
+                if not self.can_place_piece(self.x, self.y):
+                    self.game_over_event.set()
+
+                self.clean_rows()
+
+                self.playing_event.clear()
+                for cogg in self.coggs:
+                    cogg.post_place(self, self.redraw_event)
+                self.playing_event.set()
+        else:
+            self.leniency_frame = True
+            self.y += 1
+        self.redraw_event.set()
