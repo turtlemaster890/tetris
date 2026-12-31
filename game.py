@@ -85,13 +85,13 @@ class ShiftCogg(Cogg):
     display = "Shift"
 
     def post_place(self, game: RoguelikeTetris, redraw_event: Event):
-        time.sleep(0.1)
+        time.sleep(0.05)
         for i, (row, piece_row) in enumerate(zip(game.board, game._piece_board)):
             if i % 2:
                 continue
             if all(c == "  " for c in row):
                 continue
-            time.sleep(0.1)
+            time.sleep(0.05)
             start = row[0]
             start_piece = piece_row[0]
 
@@ -253,7 +253,7 @@ class CompoundCogg(Cogg):
         self._d_length = 0.5
 
         redraw_event.set()
-        time.sleep(0.1)
+        time.sleep(0.01)
         return current_score + self.piece_points[id(piece)]
 
 
@@ -272,7 +272,7 @@ class FlywheelCogg(Cogg):
     ):
         m = self.momentum
         self.momentum = 10
-        time.sleep(0.1)
+        time.sleep(0.01)
         return current_score + m
 
     def place(
@@ -1079,7 +1079,7 @@ class RoguelikeTetris(PlayerControlledTetris):
         # self.add_cogg(FractureCogg())
         # self.add_cogg(LeapCogg())
         super().reset()
-        self.add_cogg(ShiftCogg())
+        # self.add_cogg(ShiftCogg())
         self.add_cogg(RowCogg())
 
     def add_cogg(self, cogg: Cogg):
@@ -1411,13 +1411,17 @@ class RoguelikeTetris(PlayerControlledTetris):
                     else f"\x1b[7;39;103m{modifier.display[4:8].ljust(4)}\x1b[0;39;49m "
                 )
 
-            description = [chunk.ljust(10) for chunk in chunks(selected_item.description, 10)]
+            description = [
+                chunk.ljust(10) for chunk in chunks(selected_item.description, 10)
+            ]
 
             remaining = len(description) + 5 - len(coggs_display)
 
             coggs_display.extend([["  "] * 2] * remaining)
 
-            show_game_adaptive(coggs_display, top=description, bottom=modifier_display, header=[])
+            show_game_adaptive(
+                coggs_display, top=description, bottom=modifier_display, header=[]
+            )
             key = getkey()
 
             match key:
@@ -1431,6 +1435,8 @@ class RoguelikeTetris(PlayerControlledTetris):
 
                 case keys.ENTER:
                     if selection < len(coggs):
+                        self.coggs.append(coggs[selection])
+                        coggs[selection].on_gain(self)
                         del coggs[selection]
                     else:
                         del modifiers[selection - len(coggs)]
@@ -1438,9 +1444,10 @@ class RoguelikeTetris(PlayerControlledTetris):
                     if selection >= len(coggs) + len(modifiers):
                         selection = len(coggs) + len(modifiers) - 1
 
-                case keys.ESC:
+                case keys.ESC | "\x1b":
                     self.shop_event.clear()
-                    break
+                    self.playing_event.set()
+                    return
 
     def input_loop(self):
         while True:
