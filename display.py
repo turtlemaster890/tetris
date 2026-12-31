@@ -44,9 +44,9 @@ def show_game(
 
 def show_game_adaptive(
     grid: list[list[str]],
-    top: list[str] = [" " * 12] * 4,
-    bottom: list[str] = [" " * 12] * 5,
-    header: list[str] = [" " * 36] * 2,
+    top: list[str] = [""] * 4,
+    bottom: list[str] = [""] * 5,
+    header: list[str] = [""] * 2,
 ):
     body_width = len(grid[0]) * 2 + len(clean(top[0])) + 8
     header_width = len(clean(header[0])) + 4

@@ -287,7 +287,7 @@ class FlywheelCogg(Cogg):
 
 
 class PieceModifier(ABC):
-    colour: int
+    colour: int | str
 
     def place(
         self,
@@ -310,6 +310,28 @@ class PieceModifier(ABC):
         current_score: int,
     ) -> int:
         return current_score + 250
+
+class ShopModifier(PieceModifier):
+    colour = "38;2;226;227;161"
+
+    def clear_row(
+        self,
+        piece: Piece,
+        game: RoguelikeTetris,
+        x: int,
+        y: int,
+        redraw_event: Event,
+        current_score: int,
+    ):
+        for i, row in enumerate(game._piece_board):
+            for j, p in enumerate(row):
+                if p == piece:
+                    assert p is not None
+                    p._modifier = None
+
+        game.shop_event.set()
+
+        return super().clear_row(piece, game, x, y, redraw_event, current_score)
 
 
 class BombModifier(PieceModifier):
@@ -1017,6 +1039,7 @@ class RoguelikeTetris(PlayerControlledTetris):
         self.full_piece_bag = pieces.copy() * 4
         self.selected_cogg: int = 0
         self.coggs: list[Cogg] = []
+        self.shop_event = Event()
         self.reset()
 
     def reset(self):
@@ -1140,7 +1163,7 @@ class RoguelikeTetris(PlayerControlledTetris):
             for piece in self.piece_bag:
                 if random.random() <= 0.25:
                     piece._modifier = random.choice(
-                        [HeavyModifier, BombModifier, GhostModifier, RotModifier]
+                        [HeavyModifier, BombModifier, GhostModifier, RotModifier, ShopModifier]
                     )()
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
@@ -1299,3 +1322,42 @@ class RoguelikeTetris(PlayerControlledTetris):
             self.leniency_frame = True
             self.y += 1
         self.redraw_event.set()
+
+        if self.shop_event.is_set():
+            self.playing_event.clear()
+
+    def shop(self):
+        show_game_adaptive([[]])
+
+    def input_loop(self):
+        while True:
+            if self.shop_event.is_set():
+                self.shop()
+            else:
+                if self.game_over_event.is_set():
+                    break
+                key = getkey()
+                if not self.playing_event.is_set():
+                    continue
+                match key:
+                    case keys.LEFT:
+                        self.move_side(-1)
+
+                    case keys.RIGHT:
+                        self.move_side(1)
+
+                    case keys.DOWN:
+                        self.leniency_frame = False
+                        self.move_down()
+
+                    case keys.UP:
+                        self.rotate()
+
+                    case keys.SPACE:
+                        while self.can_place_piece(self.x, self.y + 1):
+                            self.move_down()
+                        # self.points += 100
+                        self.leniency_frame = False
+                        self.move_down()
+                while getkey(blocking=False):
+                    pass
