@@ -60,6 +60,7 @@ class Cogg(ABC):
     def on_remove(self, game: RoguelikeTetris):
         pass
 
+
 class RowCogg(Cogg):
     description = "Adds another row"
 
@@ -72,6 +73,7 @@ class RowCogg(Cogg):
     def on_remove(self, game: RoguelikeTetris):
         del game.board[0]
         del game._piece_board[0]
+
 
 class ShiftCogg(Cogg):
     description = "Shifts odd rows left a tile on place"
@@ -286,8 +288,15 @@ class FlywheelCogg(Cogg):
         return super().place(piece, game, x, y, redraw_event, current_score)
 
 
+COGG_LIST = (RowCogg, ShiftCogg, LeapCogg, FractureCogg, CompoundCogg, FlywheelCogg)
+
+
 class PieceModifier(ABC):
     colour: int | str
+
+    display: str | property
+
+    description: str
 
     def place(
         self,
@@ -310,6 +319,7 @@ class PieceModifier(ABC):
         current_score: int,
     ) -> int:
         return current_score + 250
+
 
 class ShopModifier(PieceModifier):
     colour = "38;2;226;227;161"
@@ -336,6 +346,10 @@ class ShopModifier(PieceModifier):
 
 class BombModifier(PieceModifier):
     colour = 91
+
+    display = "Bomb"
+
+    description = "Clears the area around the piece on placement"
 
     def place(
         self,
@@ -381,6 +395,10 @@ class BombModifier(PieceModifier):
 class HeavyModifier(PieceModifier):
     colour = 37
 
+    display = "Heavy"
+
+    description = "Tiles fall individually on place"
+
     def place(
         self,
         piece: Piece,
@@ -422,6 +440,10 @@ class HeavyModifier(PieceModifier):
 class GhostModifier(PieceModifier):
     colour = 96
 
+    display = "Ghost"
+
+    description = "Entire piece clears when one tile is cleared"
+
     def clear_row(
         self,
         piece: Piece,
@@ -442,6 +464,10 @@ class GhostModifier(PieceModifier):
 
 class RotModifier(PieceModifier):
     colour = 33
+
+    display = "Rot"
+
+    description = "Converts surrounding tiles to the same piece on clear"
 
     def clear_row(
         self,
@@ -483,6 +509,9 @@ class RotModifier(PieceModifier):
         redraw_event.set()
 
         return super().clear_row(piece, game, x, y, redraw_event, current_score)
+
+
+MODIFIER_LIST = (BombModifier, HeavyModifier, GhostModifier, RotModifier)
 
 
 @dataclass
@@ -1163,7 +1192,13 @@ class RoguelikeTetris(PlayerControlledTetris):
             for piece in self.piece_bag:
                 if random.random() <= 0.25:
                     piece._modifier = random.choice(
-                        [HeavyModifier, BombModifier, GhostModifier, RotModifier, ShopModifier]
+                        [
+                            HeavyModifier,
+                            BombModifier,
+                            GhostModifier,
+                            RotModifier,
+                            ShopModifier,
+                        ]
                     )()
             random.shuffle(self.piece_bag)
         return self.piece_bag.pop()
@@ -1327,7 +1362,85 @@ class RoguelikeTetris(PlayerControlledTetris):
             self.playing_event.clear()
 
     def shop(self):
-        show_game_adaptive([[]])
+        selection = 0
+        coggs: list[Cogg] = [cogg() for cogg in random.choices(COGG_LIST, k=3)]
+        modifiers: list[PieceModifier] = [
+            modifier() for modifier in random.choices(MODIFIER_LIST, k=2)
+        ]
+
+        def chunks(s: str, n: int):
+            for start in range(0, len(s), n):
+                yield s[start : start + n]
+
+        while True:
+            if selection < len(coggs):
+                selected_item: Cogg | PieceModifier = coggs[selection]
+            else:
+                selected_item: Cogg | PieceModifier = modifiers[selection - len(coggs)]
+
+            coggs_display: list[list[str]] = []
+            for i, cogg in enumerate(coggs):
+                temp = [
+                    list(chunks(cogg.display[:4].ljust(4), 2)),
+                    list(chunks(cogg.display[4:8].ljust(4), 2)),
+                ]
+
+                if i != selection:
+                    temp[0][0] = "\x1b[0;39;103m" + temp[0][0]
+                    temp[0][-1] += "\x1b[0;39;49m"
+                    temp[1][0] = "\x1b[0;39;103m" + temp[1][0]
+                    temp[1][-1] += "\x1b[0;39;49m"
+                else:
+                    temp[0][0] = "\x1b[7;39;103m" + temp[0][0]
+                    temp[0][-1] += "\x1b[0;39;49m"
+                    temp[1][0] = "\x1b[7;39;103m" + temp[1][0]
+                    temp[1][-1] += "\x1b[0;39;49m"
+
+                coggs_display.extend(temp)
+
+            modifier_display: list[str] = [""] * 2
+            for i, modifier in enumerate(modifiers):
+                modifier_display[0] += (
+                    f"\x1b[0;39;103m{modifier.display[:4].ljust(4)}\x1b[0;39;49m "
+                    if i != selection - len(coggs)
+                    else f"\x1b[7;39;103m{modifier.display[:4].ljust(4)}\x1b[0;39;49m "
+                )
+                modifier_display[1] += (
+                    f"\x1b[0;39;103m{modifier.display[4:8].ljust(4)}\x1b[0;39;49m "
+                    if i != selection - len(coggs)
+                    else f"\x1b[7;39;103m{modifier.display[4:8].ljust(4)}\x1b[0;39;49m "
+                )
+
+            description = [chunk.ljust(10) for chunk in chunks(selected_item.description, 10)]
+
+            remaining = len(description) + 5 - len(coggs_display)
+
+            coggs_display.extend([["  "] * 2] * remaining)
+
+            show_game_adaptive(coggs_display, top=description, bottom=modifier_display, header=[])
+            key = getkey()
+
+            match key:
+                case keys.LEFT:
+                    selection -= 1
+                    selection %= len(coggs) + len(modifiers)
+
+                case keys.RIGHT:
+                    selection += 1
+                    selection %= len(coggs) + len(modifiers)
+
+                case keys.ENTER:
+                    if selection < len(coggs):
+                        del coggs[selection]
+                    else:
+                        del modifiers[selection - len(coggs)]
+
+                    if selection >= len(coggs) + len(modifiers):
+                        selection = len(coggs) + len(modifiers) - 1
+
+                case keys.ESC:
+                    self.shop_event.clear()
+                    break
 
     def input_loop(self):
         while True:

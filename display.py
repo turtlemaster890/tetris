@@ -49,7 +49,7 @@ def show_game_adaptive(
     header: list[str] = [""] * 2,
 ):
     body_width = len(grid[0]) * 2 + len(clean(top[0])) + 8
-    header_width = len(clean(header[0])) + 4
+    header_width = len(clean(header[0])) + 4 if len(header) > 0 else 0
     width = max(body_width, header_width)
 
     output = "╔" + "═" * (width - 2) + "╗"
